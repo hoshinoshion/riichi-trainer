@@ -480,7 +480,7 @@ function layout() {
     // Melds from the right-hand corner leftward, the called tile sideways on the side it came from.
     const hz = HAND_Z + side(p),
       mz = MELD_Z + side(p);
-    let right = p % 2 ? MELD_X - 0.5 : MELD_X;
+    let right = p % 2 ? MELD_X - 1.3 : MELD_X;
     for (const m of pl.melds) {
       const added = m.type === 'kakan' ? m.ids[3] : null;
       const others = m.ids.filter(id => id !== m.called && id !== added).sort((a, b) => a - b);
@@ -862,8 +862,15 @@ function fitCamera() {
     spot = handSpot(),
     hw = 7.6 * spot.k,
     pts = [];
+  // The corners hold melds, which lie flat; the opponents' hands stand.
   for (const x of [-ex, ex])
-    for (const z of [-ez, ez]) pts.push(new THREE.Vector3(x, 0, z), new THREE.Vector3(x, TH, z));
+    for (const z of [-ez, ez]) pts.push(new THREE.Vector3(x, 0, z), new THREE.Vector3(x, TD, z));
+  for (const u of [-7.5, 7.5])
+    pts.push(
+      new THREE.Vector3(u, TH, -HAND_Z - side(2) - TD / 2),
+      new THREE.Vector3(HAND_Z + side(1) + TD / 2, TH, u),
+      new THREE.Vector3(-HAND_Z - side(3) - TD / 2, TH, u)
+    );
   for (const x of [-hw, hw])
     pts.push(new THREE.Vector3(x, 1.2 * spot.k + 0.6, spot.z), new THREE.Vector3(x, 0, spot.z + 0.7));
   const tz = 0.4;
@@ -920,7 +927,7 @@ function fitCamera() {
   // side rails show), and any height left over goes below your hand.
   {
     const f = fits(d);
-    off += narrow ? -(f.lo - yLo) / 2 : (yHi - f.hi) / 2;
+    off += narrow ? -(f.lo - yLo) / 2 : (yHi + 0.004 - f.hi) / 2;
   }
   fits(d);
   const changed = Math.abs(pitch - V3.pitch) > 1e-6 || wasNarrow !== narrow;
@@ -949,8 +956,8 @@ function placePlates() {
       hh = el.offsetHeight / 2;
     let x, y;
     if (p === 2) {
-      x = V3.w - hw - 8;
-      y = hh + 8;
+      x = V3.w - hw - 6;
+      y = hh + 4;
       under = y + hh + 10;
     } else {
       const at = scr(p === 1 ? TX + 2 : -TX - 2, 0.6, -1);
