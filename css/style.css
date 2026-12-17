@@ -730,5 +730,5 @@ body.noscroll{overflow:hidden}
   .table.v3d .opp .ph{backdrop-filter:blur(6px)}
   .stage.v3d .table{padding-bottom:calc(var(--tpad) + var(--tw)*1.5 + 8px)}
   .table.v3d .opp .pb{display:none}
-  .table.v3d>.ticker{z-index:2;max-width:calc((100% - 2*var(--tpad))*.15);padding:3px 8px;border-radius:8px;background:color-mix(in srgb,var(--panel) 78%,transparent);backdrop-filter:blur(6px)}
+  .table.v3d>.ticker{z-index:2;max-width:calc((100% - 2*var(--tpad))*.13);padding:3px 8px;border-radius:8px;background:color-mix(in srgb,var(--panel) 78%,transparent);backdrop-filter:blur(6px)}
 }

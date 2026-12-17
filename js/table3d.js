@@ -52,7 +52,10 @@ const CONSOLE = 6.6,
   WIDE = 0,
   TX = TABLE + WIDE,
   TZ = TABLE + NEAR;
-const side = p => (p % 2 ? WIDE : NEAR);
+// The seat across sits a little nearer the middle than the frame the camera is fitted to (fitCamera), so its tiles
+// stand clear of the top of the picture.
+const ACROSS = -1;
+const side = p => (p === 2 ? NEAR + ACROSS : p % 2 ? WIDE : NEAR);
 const MOVE_MS = 320;
 
 // ===================== Switching =====================
@@ -867,7 +870,7 @@ function fitCamera() {
     for (const z of [-ez, ez]) pts.push(new THREE.Vector3(x, 0, z), new THREE.Vector3(x, TD, z));
   for (const u of [-7.5, 7.5])
     pts.push(
-      new THREE.Vector3(u, TH, -HAND_Z - side(2) - TD / 2),
+      new THREE.Vector3(u, TH, -HAND_Z - NEAR - TD / 2),
       new THREE.Vector3(HAND_Z + side(1) + TD / 2, TH, u),
       new THREE.Vector3(-HAND_Z - side(3) - TD / 2, TH, u)
     );
