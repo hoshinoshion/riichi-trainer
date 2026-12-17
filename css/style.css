@@ -716,15 +716,16 @@ body.noscroll{overflow:hidden}
 /* The HTML hand and melds stay in the page for the keyboard and screen readers but are not seen; the table takes
    their height so your hand has room at its near edge. */
 .stage.v3d .handrow{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.stage.v3d .me>.mebar{justify-self:center;margin-bottom:2px}
+.stage.v3d .me>.mebar{justify-self:center;margin:12px 0 2px}
 .tool.view span{font-variant-numeric:tabular-nums;font-weight:800}
 /* In 3D on a wide table the scene fills the table and the seat plates float over it (table3d.js places them):
    the side seats' at the edges beside their hands, the seat across in the top-right corner; the log line stays in
    the top-left corner as in 2D. */
 @container (min-width:601px){
   .table.v3d .arena{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto 1fr auto;grid-template-areas:". top ." "board board board" "bottom bottom bottom";justify-content:stretch;align-items:start}
-  .table.v3d .opp.top .plate{flex-direction:column}
-  .table.v3d .opp.top .ph{flex-direction:column;border-radius:14px;padding:8px 6px;gap:4px;text-align:center}
+  .table.v3d .opp.top .plate{flex-direction:row}
+  .table.v3d .opp.top .ph{flex-direction:row;border-radius:999px;padding:4px 12px 4px 4px;gap:6px;text-align:left}
+  .table.v3d .opp.top .lv,.table.v3d .opp.top .nm small{display:none}
   .table.v3d .opp.left,.table.v3d .opp.right,.table.v3d .opp.top{position:absolute;grid-area:auto;transform:translate(-50%,-50%);z-index:2}
   .table.v3d .opp .ph{backdrop-filter:blur(6px)}
   .stage.v3d .table{padding-bottom:calc(var(--tpad) + var(--tw)*1.5 + 8px)}

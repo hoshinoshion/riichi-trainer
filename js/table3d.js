@@ -858,6 +858,10 @@ function fitCamera() {
     for (const z of [-ez, ez]) pts.push(new THREE.Vector3(x, 0, z), new THREE.Vector3(x, TH, z));
   for (const x of [-hw, hw])
     pts.push(new THREE.Vector3(x, 1.2 * spot.k + 0.6, spot.z), new THREE.Vector3(x, 0, spot.z + 0.7));
+  // On a wide screen the far rail is the top of the picture and goes just past it, as when you sit at the table and
+  // look across: only the side rails show.
+  const far = new THREE.Vector3(0, 0.5, -TZ);
+  if (!narrow) pts.push(far);
   const tz = 0.4;
   let off = 0,
     pitch = 0;
@@ -907,10 +911,14 @@ function fitCamera() {
     const f = fits(d);
     if (f.hi - f.lo >= (yHi - yLo) * 0.97) break;
   }
-  // Any height left over goes above the table: your edge stays at the bottom, as when you sit at it.
-  {
+  // Any height left over goes above the table on a narrow screen (your edge stays at the bottom), below your hand on a
+  // wide one (the far rail stays just out of the picture).
+  if (narrow) {
     const f = fits(d);
     off -= (f.lo - yLo) / 2;
+  } else {
+    fits(d);
+    off += (1.015 - far.clone().project(cam).y) / 2;
   }
   fits(d);
   const changed = Math.abs(pitch - V3.pitch) > 1e-6 || wasNarrow !== narrow;
@@ -918,9 +926,8 @@ function fitCamera() {
   placePlates();
   if (changed) queue3d(); // your hand leans with the camera
 }
-// On a wide screen the side seats' plates sit beside their seats, on the rail at the middle of the table's side.
-// Each plate beside its seat: the side seats' at the screen edge beside their hands, the seat across in the empty
-// top-right corner past the far end of the table (the seat on your right below it). Positions are worked out in the
+// Each plate beside its seat: the side seats' at the screen edge beside their hands, the seat across (one short line)
+// in the top-right corner past the far end of the table (the seat on your right below it). Positions are worked out in the
 // canvas and set relative to the plates' container.
 function placePlates() {
   const scr = (x, y, z) => {
@@ -941,7 +948,7 @@ function placePlates() {
     let x, y;
     if (p === 2) {
       x = V3.w - hw - 8;
-      y = hh + 14;
+      y = hh + 8;
       under = y + hh + 10;
     } else {
       const at = scr(p === 1 ? TX + 2 : -TX - 2, 0.6, -1);
