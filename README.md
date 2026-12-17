@@ -43,6 +43,7 @@ The interface is available in Japanese, English, Simplified Chinese and Traditio
 - **Languages**: Japanese, English, Simplified Chinese and Traditional Chinese, picked from the browser language and switchable in Settings
 - **Characters**: the three opponents can be characters (on by default): Dango the panda calls a lot, Mikan the cat folds early, Tsukiko the fox chases one-suit hands. Each has an avatar and a few lines
 - **Look and feel**: the table fills the screen and everything else sits in a menu drawer (docked beside the table on wide screens); brush-style stamps for riichi, calls and wins; yaku revealed one by one with limit banners; sound effects (on by default, can be turned off)
+- **3D table**: besides the 2D table, a 3D table seen from your seat (solid tiles, light and shadow, discards flying from the hand into the pond); switch any time with the 2D / 3D button in the header or Table view in Settings. Needs WebGL; the three.js it uses is downloaded only the first time you switch to 3D
 - **Themes**: modern light and dark (following the system setting by default), the classic felt table, and three venues: a late-night parlour, a tatami room and black lacquer with gold inlay
 - **Keyboard**: arrows to choose a tile, Enter to discard, R riichi, T tsumo / ron, P / C / K calls, Esc to skip, ? for the full list. Screen readers hear each table event, and hand tiles are labelled
 - **Installable app (PWA)**: add it to your phone's home screen and it opens full screen like an app, and keeps working offline. On iPhone, open the site in Safari, tap Share → Add to Home Screen; on Android Chrome, use the menu → Install app (or Add to Home screen)
@@ -126,12 +127,14 @@ js/render.js        Tiles, table, hand, action buttons, coach panel and result s
 js/practice.js      Practice puzzles and the daily puzzle: generated from a seed, graded, progress kept
 js/ui.js            Clicks, keyboard and settings controls, page text, challenge links, start-up
 js/practice-ui.js   The practice screen
+js/table3d.js       The 3D table (WebGL via vendor/three.min.js; draws the same game, never changes it)
 js/shell.js         Browser-only shell: theme switching and service worker registration
 tests/              Engine, game-rule, review, stats, practice, save / resume, page layout and translation tests
 tools/load.js       Loads the game scripts into Node for tests and the simulator
 tools/sim.js        Headless AI-vs-AI simulator for tuning difficulty
 tools/smoke.js      Browser smoke test (headless Chromium)
 tools/icons.js      Renders the PNG app icons from icons/logo.svg
+tools/three.js      Builds vendor/three.min.js (the parts of three.js the 3D table uses; MIT)
 ```
 
 ## Deployment

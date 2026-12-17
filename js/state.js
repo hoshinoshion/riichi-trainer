@@ -13,7 +13,8 @@ const S = (() => {
     fx: true, // stamps and result-screen animations
     sound: true, // synthesized sound effects (shell.js)
     soundV: 0, // 1 once older saves have had sound turned on (see below)
-    styles: true // seat characters: play styles, avatars and lines
+    styles: true, // seat characters: play styles, avatars and lines
+    view: '2d' // table: '2d' (HTML) or '3d' (WebGL scene, table3d.js)
   };
   try {
     return Object.assign(d, JSON.parse(localStorage.getItem('rmj-settings') || '{}'));

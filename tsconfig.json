@@ -5,6 +5,7 @@
     "checkJs": true,
     "noEmit": true,
     "target": "es2022",
+    "module": "es2022",
     "lib": ["es2022", "dom", "dom.iterable"],
     "strict": false,
     "types": [],
@@ -24,6 +25,7 @@
     "js/render.js",
     "js/ui.js",
     "js/practice-ui.js",
+    "js/table3d.js",
     "js/shell.js"
   ]
 }

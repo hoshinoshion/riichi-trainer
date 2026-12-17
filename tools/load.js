@@ -20,7 +20,7 @@ const CORE = [
   'glyphs.js',
   'render.js'
 ];
-const BROWSER = ['ui.js', 'practice-ui.js', 'shell.js'];
+const BROWSER = ['ui.js', 'practice-ui.js', 'table3d.js', 'shell.js'];
 
 function load(extra = '', { storage = {} } = {}) {
   const el = () => ({

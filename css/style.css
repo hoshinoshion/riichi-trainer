@@ -19,6 +19,8 @@ img{max-width:100%}
   --mat-bg:radial-gradient(circle at 50% 42%,#f7f9f8 0%,#ebf0ed 85%); --mat-shadow:inset 0 1px 3px rgba(0,0,0,.06),inset 0 0 0 1px rgba(0,0,0,.04);
   --felt-core:#fbfbf9; --center-line:var(--line);
   --stick:#f6f4ee; --dealer:#d4380d;
+  /* The 3D table (js/table3d.js): felt, the rail and console body, the console top. Plain colours. */
+  --felt3d:#5f988a; --rail3d:#2c3033; --console3d:#1d2326;
   --seat-bg:var(--panel); --seat-line:var(--line); --board-line:rgba(0,0,0,.07);
   --t-red:#c3302a; --t-blue:#22479a; --t-green:#16704a; --t-ink:#1c1c20;
   --warn:#d4380d; --ok:#15803d;
@@ -42,6 +44,7 @@ img{max-width:100%}
   --mat-bg:#1e2024; --mat-shadow:inset 0 1px 4px rgba(0,0,0,.35),inset 0 0 0 1px rgba(255,255,255,.035);
   --felt-core:#202125; --center-line:var(--line);
   --stick:#e9e7e0; --dealer:#ff7a5c;
+  --felt3d:#2d4541; --rail3d:#16181b; --console3d:#121417;
   --seat-bg:var(--panel-2); --seat-line:var(--line); --board-line:rgba(255,255,255,.06);
   --warn:#ff7a5c; --ok:#4ade80;
   color-scheme:dark;
@@ -60,6 +63,7 @@ img{max-width:100%}
   --mat-shadow:inset 0 0 0 1px rgba(255,255,255,.06),inset 0 0 40px rgba(0,0,0,.3);
   --felt-core:#0f2a22; --center-line:rgba(255,255,255,.07);
   --stick:#f4f1ea; --dealer:#ff8a7a;
+  --felt3d:#226650; --rail3d:#3b2517; --console3d:#0f251d;
   --seat-bg:rgba(0,0,0,.22); --seat-line:rgba(255,255,255,.08); --board-line:rgba(255,255,255,.06);
   --warn:#e8735f; --ok:#73c69c;
   --f-head:"Noto Serif SC","Songti SC","STSong",serif;
@@ -79,6 +83,7 @@ img{max-width:100%}
   --mat-shadow:inset 0 0 0 1px rgba(255,255,255,.06),inset 0 0 40px rgba(0,0,0,.35);
   --felt-core:#1a1430; --center-line:rgba(255,255,255,.08);
   --stick:#f4eefb; --dealer:#ffd166;
+  --felt3d:#3f2f6e; --rail3d:#170f24; --console3d:#130d20;
   --seat-bg:rgba(0,0,0,.28); --seat-line:rgba(255,255,255,.1); --board-line:rgba(255,255,255,.06);
   --warn:#ff8f6b; --ok:#7be0b5;
   color-scheme:dark;
@@ -96,6 +101,7 @@ img{max-width:100%}
   --mat-bg:#dcc994; --mat-shadow:inset 0 1px 3px rgba(60,40,10,.15),inset 0 0 0 1px rgba(60,40,10,.12);
   --felt-core:#efe3bf; --center-line:#cdb987;
   --stick:#fbf6ea; --dealer:#9a2a17;
+  --felt3d:#c4ab70; --rail3d:#5a3a22; --console3d:#3b2414;
   --seat-bg:#fbf6ea; --seat-line:#ddd0b3; --board-line:rgba(60,40,10,.12);
   --warn:#b4401f; --ok:#3f7a2e;
   --f-head:"Noto Serif SC","Songti SC","STSong",serif;
@@ -115,6 +121,7 @@ img{max-width:100%}
   --mat-shadow:inset 0 0 0 1px rgba(217,178,95,.45),inset 0 0 50px rgba(0,0,0,.5);
   --felt-core:linear-gradient(160deg,#1a1512,#0e0b09); --center-line:rgba(217,178,95,.45);
   --stick:#f3ebdd; --dealer:#f0915f;
+  --felt3d:#1d4a3f; --rail3d:#140e0b; --console3d:#100c0a;
   --seat-bg:linear-gradient(180deg,rgba(40,31,24,.9),rgba(16,12,10,.9)); --seat-line:rgba(217,178,95,.3); --board-line:rgba(255,255,255,.06);
   --warn:#f0915f; --ok:#8fd19e;
   --mat-rim:rgba(217,178,95,.38); --elev:0 1px 0 rgba(217,178,95,.08) inset,0 14px 30px -18px rgba(0,0,0,.9);
@@ -693,3 +700,22 @@ body.noscroll{overflow:hidden}
 @media (min-width:521px) and (max-width:1100px){.top{flex-wrap:nowrap}.brand{min-width:0}.tools{gap:6px}.tool{width:36px;padding:0;justify-content:center}.tool span{display:none}}
 /* The narrowest phones: the title takes the logo's room so it fits on two lines beside the five header buttons. */
 @media (max-width:420px){.logo{display:none}}
+
+/* The 3D table (js/table3d.js, setting view): a WebGL canvas fills the table behind the seat plates. The 2D pond
+   and the opponents' tile rows keep their space (so nothing below moves) but are not drawn. */
+.table3d{display:none}
+.table.v3d .table3d{display:block;position:absolute;inset:0;width:100%;height:100%;border-radius:inherit;pointer-events:none}
+.table.v3d>.ticker,.table.v3d .arena{position:relative;z-index:1}
+.table.v3d .board,.table.v3d .opp .pb{visibility:hidden}
+.tool.view span{font-variant-numeric:tabular-nums;font-weight:800}
+/* In 3D the seats are seen in the scene, so all three name pills share the row above the table (as on phones)
+   and the log line sits on its own row; the camera keeps the scene clear of both rows. */
+@container (min-width:601px){
+  .table.v3d .arena{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto 1fr auto;grid-template-areas:"left top right" "board board board" "bottom bottom bottom";justify-content:stretch;align-items:start}
+  .table.v3d .opp.left,.table.v3d .opp.right,.table.v3d .opp.top{align-self:start}
+  .table.v3d .opp.left{justify-content:flex-start}.table.v3d .opp.right{justify-content:flex-end}
+  .table.v3d .opp .plate{flex-direction:row}
+  .table.v3d .opp .ph{flex-direction:row;border-radius:999px;padding:4px 12px 4px 4px;gap:6px;text-align:left}
+  .table.v3d .opp .pb{display:none}
+  .table.v3d>.ticker{position:relative;left:auto;top:auto;max-width:none;display:block;text-align:center;white-space:nowrap;font-size:12.5px}
+}
