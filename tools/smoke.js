@@ -130,12 +130,24 @@ const check = (ok, msg) => {
     await page.waitForSelector('.table.v3d canvas.table3d', { timeout: 15000 }).catch(() => {});
     const shown = await page.evaluate(() => V3.on && V3.tiles.size > 0);
     await page.waitForFunction(() => UI.mode === 'discard', null, { timeout: 15000 }).catch(() => {});
-    const id = await page.evaluate(
-      () => +(/** @type {HTMLElement} */ (document.querySelector('#hand .tile[data-id]')).dataset.id)
-    );
-    await page.click(`#hand .tile[data-id="${id}"]`);
+    // Click your first hand tile where the scene draws it (one-tap discard).
+    const hit = await page.evaluate(() => {
+      const id = V3.hand[0],
+        m = V3.tiles.get(id),
+        r = document.querySelector('canvas.table3d').getBoundingClientRect(),
+        v = m.g.position.clone();
+      v.y += 0.5;
+      v.project(V3.cam);
+      return { id, x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
+    });
+    const id = hit.id;
+    await page.mouse.click(hit.x, hit.y);
+    await page.waitForFunction(i => G.players[0].river.some(r => r.id === i), id, { timeout: 5000 }).catch(() => {});
     await page.waitForFunction(i => V3.tiles.get(i) && V3.tiles.get(i).pose, id, { timeout: 5000 }).catch(() => {});
-    const landed = await page.evaluate(i => !!(V3.tiles.get(i) && V3.tiles.get(i).g.visible), id);
+    const landed = await page.evaluate(
+      i => G.players[0].river.some(r => r.id === i) && !!(V3.tiles.get(i) && V3.tiles.get(i).g.visible),
+      id
+    );
     await page.click('#btnView');
     const flat = await page.evaluate(
       () => !document.querySelector('.table').classList.contains('v3d') && S.view === '2d'
@@ -146,7 +158,7 @@ const check = (ok, msg) => {
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     check(
       shown && landed && flat && back && overflow <= 0 && errors.length === 0,
-      `3D table ${name}: ${shown ? 'drawn' : 'not drawn'}, discard ${landed ? 'lands in the pond' : 'missing'}, ${flat && back ? 'switches 2D and back' : 'switch failed'}${overflow > 0 ? ', sideways scroll' : ''}${errors.length ? ', errors: ' + errors.join(' | ') : ''}`
+      `3D table ${name}: ${shown ? 'drawn' : 'not drawn'}, clicking your tile in the scene ${landed ? 'discards it into the pond' : 'did not discard'}, ${flat && back ? 'switches 2D and back' : 'switch failed'}${overflow > 0 ? ', sideways scroll' : ''}${errors.length ? ', errors: ' + errors.join(' | ') : ''}`
     );
     await page.close();
   }

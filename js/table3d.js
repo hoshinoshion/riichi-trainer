@@ -18,6 +18,11 @@ const V3 = {
   /** @type {any} */ parts: null,
   tiles: new Map(), // id → { g: Group, body, back, face, pose, from, t0 }
   theme: '',
+  pitch: 0.9, // camera pitch (radians), set by fitCamera
+  narrow: false, // a tall narrow screen (set by fitCamera)
+  hand: [], // ids of your hand tiles in the scene, left to right
+  hover: -1, // the hand tile under the pointer
+  /** @type {any} */ ray: null,
   consoleKey: '',
   queued: false,
   animating: false,
@@ -47,10 +52,9 @@ function view3dWanted() {
   return S.view === '3d';
 }
 async function setView3d(on) {
-  const table = $('.table');
   if (!on) {
     V3.on = false;
-    table.classList.remove('v3d');
+    page3d(false);
     updateViewButton();
     return;
   }
@@ -61,7 +65,7 @@ async function setView3d(on) {
     S.view = '2d';
     saveS();
     V3.on = false;
-    table.classList.remove('v3d');
+    page3d(false);
     updateViewButton();
     if (G) {
       log('no3d', {});
@@ -71,11 +75,20 @@ async function setView3d(on) {
   }
   if (!view3dWanted()) return; // switched back while loading
   V3.on = true;
-  table.classList.add('v3d');
+  page3d(true);
   updateViewButton();
   V3.tiles.forEach(m => (m.pose = null)); // everything appears where it is now, without flying in
   resize3d();
   queue3d();
+}
+// The page around the scene: in 3D the HTML hand and melds are hidden (the hand stays for the keyboard and screen
+// readers; the scene draws both), and your seat bar moves below the table, beside the action buttons.
+function page3d(on) {
+  $('.table').classList.toggle('v3d', on);
+  $('.stage').classList.toggle('v3d', on);
+  const bar = $('#mebar');
+  if (on) $('.me').prepend(bar);
+  else $('.opp.bottom').append(bar);
 }
 async function load3d() {
   if (V3.r) return;
@@ -96,6 +109,7 @@ async function load3d() {
   r.toneMappingExposure = 0.95;
   V3.r = r;
   $('.table').prepend(canvas);
+  bindPointer(canvas);
   buildScene();
   if (typeof ResizeObserver === 'function') new ResizeObserver(() => V3.on && resize3d()).observe($('.table'));
 }
@@ -167,10 +181,11 @@ function buildScene() {
     // Tiles: polished resin.
     ivory: phys({ roughness: 0.26, clearcoat: 0.6, clearcoatRoughness: 0.16 }),
     same: phys({ roughness: 0.26, clearcoat: 0.6, clearcoatRoughness: 0.16 }),
+    dim: phys({ roughness: 0.4, clearcoat: 0.3 }),
     back: phys({ roughness: 0.24, clearcoat: 0.8, clearcoatRoughness: 0.12 }),
     face: phys({
-      roughness: 0.26,
-      clearcoat: 0.6,
+      roughness: 0.4,
+      clearcoat: 0.25,
       clearcoatRoughness: 0.16,
       transparent: true,
       polygonOffset: true,
@@ -267,6 +282,15 @@ function buildScene() {
   mark.visible = false;
   mark.renderOrder = 1;
   scene.add(mark);
+  const recs = [];
+  for (let i = 0; i < 14; i++) {
+    const g = new THREE.Mesh(new THREE.PlaneGeometry(TW * 1.2, 0.9), mat.glow);
+    g.rotation.x = -Math.PI / 2;
+    g.visible = false;
+    g.renderOrder = 1;
+    scene.add(g);
+    recs.push(g);
+  }
 
   // Tile geometry, lying face up with its origin at the bottom centre and its top toward -z: the coloured back
   // layer underneath, the ivory body above it (two rounded blocks, with the seam between them that real tiles
@@ -290,7 +314,7 @@ function buildScene() {
     g.translate(0, TD + 0.002, 0);
     geo.faces.push(g);
   }
-  V3.parts = { mat, geo, felt: feltTex, wood: woodTex, con: conTex, atlas, atlasTex, sticks, mark, sun };
+  V3.parts = { mat, geo, felt: feltTex, wood: woodTex, con: conTex, atlas, atlasTex, sticks, mark, recs, sun };
 }
 
 // Faces: the same SVGs as the 2D tiles (render.js face()), drawn once per theme into one atlas texture.
@@ -355,6 +379,7 @@ function applyTheme3d() {
   mat.same.color = col(css('--ivory')).lerp(col(css('--gold')), 0.5);
   mat.same.emissive = col(css('--gold'));
   mat.same.emissiveIntensity = 0.18;
+  mat.dim.color = col(css('--ivory')).lerp(black, 0.45);
   mat.stick.color = col(css('--stick'));
   mat.dot.color = col(css('--t-red'));
   mat.glow.color = col(css('--gold'));
@@ -484,7 +509,6 @@ function layout() {
       x += w + GAP;
       i++;
     }
-    if (p === 0) continue; // your hand and melds are the HTML below the table
     // Melds from the right-hand corner leftward, the called tile sideways on the side it came from.
     let right = MELD_X;
     for (const m of pl.melds) {
@@ -517,6 +541,10 @@ function layout() {
       }
       right -= width + 0.25;
     }
+    if (p === 0) {
+      ownHand(put, right);
+      continue;
+    }
     // Concealed hand: standing, backs toward the table, the drawn tile a little apart on the right.
     const drawn = pl.drawn != null && pl.hand.includes(pl.drawn) && pl.hand.length % 3 === 2 ? pl.drawn : null;
     const ids = pl.hand.filter(id => id !== drawn);
@@ -543,6 +571,41 @@ function layout() {
     );
   }
   return out;
+}
+
+// Your hand: larger, leaning back toward the camera so the faces read, in the order and with the marks the HTML
+// hand has (that hidden hand is what clicks and the keyboard act on): the drawn tile apart, the selected tile
+// lifted, recommended tiles with a glow in front, tiles you may not discard darkened, the focused or hovered one
+// raised a little.
+// On a tall narrow screen the table is small, so your hand is held up over the rail, nearer the camera and larger.
+const handSpot = () => (V3.narrow ? { k: 1.5, z: HAND_Z + 2.4, y: 0.9 } : { k: 1.15, z: HAND_Z + 0.9, y: 0 });
+function ownHand(put, right) {
+  const els = $$('#hand .tile[data-id]'),
+    spot = handSpot(),
+    k = spot.k,
+    a = Math.PI / 2 - V3.pitch * 0.8, // tilt back from upright
+    lift = (TH / 2) * Math.sin(a) * k + spot.y,
+    step = STEP * k,
+    gap = 0.35 * k,
+    focus = /** @type {HTMLElement} */ (document.activeElement),
+    fid = focus && focus.closest && focus.closest('#hand') ? +focus.dataset.id : -1;
+  const span = els.length * step + (els.some(e => e.classList.contains('drawn')) ? gap : 0),
+    end = V3.narrow ? span / 2 : Math.min(span / 2, right - 0.4);
+  let x = end - span;
+  V3.hand = [];
+  for (const el of els) {
+    const id = +el.dataset.id,
+      c = el.classList;
+    if (c.contains('drawn')) x += gap;
+    const up = (c.contains('sel') ? 0.45 : id === fid || id === V3.hover ? 0.18 : 0) * k;
+    put(
+      id,
+      { p: 0, x: x + step / 2, y: lift + up, z: spot.z - up * 0.3, rx: a, k },
+      { dim: c.contains('dim'), rec: c.contains('rec'), focus: id === fid, own: true }
+    );
+    V3.hand.push(id);
+    x += step;
+  }
 }
 
 // ===================== Drawing =====================
@@ -596,7 +659,8 @@ function sync3d() {
       m.red = red;
       m.face.geometry = V3.parts.geo.faces[atlasIndex(tt(id), red)];
     }
-    m.body.material = q.same ? V3.parts.mat.same : V3.parts.mat.ivory;
+    const M = V3.parts.mat;
+    m.body.material = q.same || q.focus ? M.same : q.dim ? M.dim : M.ivory;
     if (!m.pose) {
       // Appearing: your discard rises from your hand below the table; anything else drops in from just above.
       m.from = anim ? spawnPose(id, q) : null;
@@ -625,6 +689,15 @@ function sync3d() {
       P.mark.rotation.y = q.ry;
     }
   }
+  // Recommended discards: a small glow on the felt in front of each.
+  let r = 0;
+  want.forEach(q => {
+    if (!q.rec || r >= P.recs.length) return;
+    const g = P.recs[r++];
+    g.visible = true;
+    g.position.set(q.x, 0.012, q.z + 1.2);
+  });
+  for (; r < P.recs.length; r++) P.recs[r].visible = false;
   paintConsole();
   draw3d();
 }
@@ -789,22 +862,29 @@ function fitCamera() {
   const cam = V3.cam,
     aspect = V3.w / V3.h,
     box = $('.table').getBoundingClientRect(),
-    // Room taken by the seat plates above the scene and your seat bar below it, in clip-space units.
+    // Room taken by the seat plates above the scene, in clip-space units.
     over = Math.max(0, ...['#opp1', '#opp2', '#opp3'].map(s => $(s).getBoundingClientRect().bottom - box.top)),
-    under = Math.max(0, box.bottom - $('#mebar').getBoundingClientRect().top),
-    yHi = 1 - (2 * (over + 4)) / V3.h,
-    yLo = -1 + (2 * (under + 4)) / V3.h;
+    yHi = 1 - (2 * (over + 6)) / V3.h,
+    yLo = -1 + 12 / V3.h;
   cam.aspect = aspect;
-  const pitch = ((aspect < 0.9 ? 60 : aspect < 1.3 ? 56 : 50) * Math.PI) / 180;
-  // The corners that must show: the far rail, both side seats, and your pond (your hand is below the table).
-  const pts = [];
-  // A tall narrow screen is short of width: there the side seats' hands may run off the edges a little.
-  const side = MELD_Z + TH / 2 + 0.3,
-    sx = aspect < 0.9 ? HAND_Z - 0.3 : side;
-  for (const x of [-sx, sx])
-    for (const z of [-side, POND_Z + 3 * (TH + GAP) + 0.4])
-      for (const y of [0, TH]) pts.push(new THREE.Vector3(x, y, z));
-  const tz = 0.8;
+  // Steeper on a tall narrow screen, where the table is short of width and a flatter view would shrink it more.
+  const pitch = ((aspect < 0.9 ? 60 : aspect < 1.3 ? 57 : 52) * Math.PI) / 180;
+  const changed = Math.abs(pitch - V3.pitch) > 1e-6 || V3.narrow !== aspect < 0.9;
+  V3.pitch = pitch;
+  V3.narrow = aspect < 0.9;
+  // Everything must show: every seat's hand and melds out to the rail's inner edge, your raised hand in front.
+  const edge = MELD_Z + TH / 2 + 0.25,
+    pts = [];
+  const spot = handSpot(),
+    hw = 7.6 * spot.k;
+  for (const x of [-edge, edge])
+    for (const z of [-edge, edge]) pts.push(new THREE.Vector3(x, 0, z), new THREE.Vector3(x, TH, z));
+  for (const x of [-hw, hw])
+    pts.push(
+      new THREE.Vector3(x, spot.y + 1.2 * spot.k + 0.6, spot.z + 0.4),
+      new THREE.Vector3(x, spot.y, spot.z + 1.1 * spot.k)
+    );
+  const tz = 0.4;
   let off = 0;
   const fits = d => {
     cam.position.set(0, Math.sin(pitch) * d, Math.cos(pitch) * d + tz);
@@ -817,7 +897,7 @@ function fitCamera() {
       ok = true;
     for (const p of pts) {
       const v = p.clone().project(cam);
-      if (Math.abs(v.x) > 0.97 || v.y > yHi || v.y < yLo || v.z > 1) ok = false;
+      if (Math.abs(v.x) > 0.98 || v.y > yHi || v.y < yLo || v.z > 1) ok = false;
       lo = Math.min(lo, v.y);
       hi = Math.max(hi, v.y);
     }
@@ -833,9 +913,57 @@ function fitCamera() {
       else a = m;
     }
     d = b;
-    off -= (fits(d).mid - (yHi + yLo) / 2) / 2; // centre the table between the rows, then fit again
+    off -= (fits(d).mid - (yHi + yLo) / 2) / 2; // centre the table in the space below the plates, then fit again
   }
   fits(d);
+  if (changed) queue3d(); // your hand leans with the camera
+}
+
+// ===================== Pointer =====================
+// Clicking a tile of your hand in the scene clicks the same tile in the hidden HTML hand, so selecting, discarding
+// and every rule about it stay in ui.js. Hovering lifts the tile under the pointer.
+function handAt(e) {
+  if (!V3.on || !V3.hand.length) return -1;
+  const c = /** @type {HTMLCanvasElement} */ (e.currentTarget),
+    r = c.getBoundingClientRect();
+  if (!V3.ray) V3.ray = new THREE.Raycaster();
+  V3.ray.setFromCamera(
+    new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1),
+    V3.cam
+  );
+  const meshes = V3.hand
+    .map(id => V3.tiles.get(id))
+    .filter(m => m && m.g.visible)
+    .map(m => m.g);
+  const hit = V3.ray.intersectObjects(meshes, true)[0];
+  if (!hit) return -1;
+  for (const id of V3.hand) {
+    const m = V3.tiles.get(id);
+    let o = hit.object;
+    while (o && o !== m.g) o = o.parent;
+    if (o) return id;
+  }
+  return -1;
+}
+function bindPointer(canvas) {
+  canvas.addEventListener('pointermove', e => {
+    const id = e.pointerType === 'mouse' ? handAt(e) : -1;
+    canvas.style.cursor = id >= 0 && UI.mode === 'discard' ? 'pointer' : '';
+    if (id !== V3.hover) {
+      V3.hover = id;
+      queue3d();
+    }
+  });
+  canvas.addEventListener('pointerleave', () => {
+    if (V3.hover < 0) return;
+    V3.hover = -1;
+    queue3d();
+  });
+  canvas.addEventListener('click', e => {
+    const id = handAt(e);
+    const el = id >= 0 ? $(`#hand .tile[data-id="${id}"]`) : null;
+    if (el) el.click();
+  });
 }
 
 // ===================== Start-up =====================
@@ -857,5 +985,8 @@ $('#optLang').addEventListener('change', () => {
   queue3d();
 });
 $('#optTheme').addEventListener('change', () => setTimeout(queue3d));
+// Keyboard focus moving through the hidden HTML hand shows on the tiles in the scene.
+$('#hand').addEventListener('focusin', queue3d);
+$('#hand').addEventListener('focusout', queue3d);
 updateViewButton();
 if (view3dWanted()) setView3d(true);

@@ -36,7 +36,9 @@ const NAMES = [
   'NeutralToneMapping',
   'RepeatWrapping',
   'AdditiveBlending',
-  'Fog'
+  'Fog',
+  'Raycaster',
+  'Vector2'
 ];
 // From three.js examples (examples/jsm): the studio-light environment for reflections, and rounded boxes.
 const EXTRAS = {
