@@ -19,6 +19,7 @@ const V3 = {
   tiles: new Map(), // id → { g: Group, body, back, face, pose, from, t0 }
   theme: '',
   pitch: 0.9, // camera pitch (radians), set by fitCamera
+  deep: 1, // how much deeper than wide the table's frame is drawn (set by fitCamera)
   narrow: false, // a tall narrow screen (set by fitCamera); the table is less wide there
   hand: [], // ids of your hand tiles in the scene, left to right
   hover: -1, // the hand tile under the pointer
@@ -402,8 +403,7 @@ function applyTheme3d() {
   mat.glow.color = col(css('--gold'));
   mat.line.color = railC.clone().lerp(black, 0.72);
   mat.felt.color = white.clone();
-  // The felt: one flat colour, with the printed lines of a table in a lighter shade: a double border inside the
-  // rail and a rounded square around the ponds.
+  // The felt: one flat colour, with a rounded square around the ponds printed in a lighter shade.
   {
     const c = P.felt.image,
       n = c.width,
@@ -413,15 +413,12 @@ function applyTheme3d() {
     ctx.fillStyle = hex(feltC);
     ctx.fillRect(0, 0, n, m);
     ctx.strokeStyle = hex(feltC.clone().lerp(white, 0.22));
-    ctx.lineWidth = 4;
-    const inset = 0.45 * u;
-    ctx.strokeRect(inset, inset, n - 2 * inset, m - 2 * inset);
     const sq = (POND_Z + 3 * (TH + GAP) + 0.45) * u,
       r = 0.9 * u;
     ctx.globalAlpha = 0.5;
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.roundRect(n / 2 - sq, m / 2 - sq, 2 * sq, 2 * sq, r);
+    ctx.roundRect(n / 2 - sq, m / 2 - sq / V3.deep, 2 * sq, (2 * sq) / V3.deep, r);
     ctx.stroke();
     ctx.globalAlpha = 1;
     P.felt.needsUpdate = true;
@@ -839,7 +836,7 @@ function fitCamera() {
       0,
       ...(narrow ? ['#opp1', '#opp2', '#opp3'] : []).map(s => $(s).getBoundingClientRect().bottom - box.top)
     ),
-    yHi = 1 - (2 * (over + 4)) / V3.h,
+    yHi = narrow ? 1 - (2 * (over + 4)) / V3.h : 1,
     yLo = -1 + (2 * Math.max(8, V3.h * 0.03)) / V3.h;
   cam.aspect = aspect;
   // What must show is what is on the table: every seat's hand, pond and melds, and your hand. The rail may run off
@@ -848,7 +845,18 @@ function fitCamera() {
   V3.narrow = narrow; // handSpot() depends on it
   // The table's width follows the screen: its frame is built at the widest and narrowed along x.
   const wx = TABLE + side(1);
-  if (V3.parts) V3.parts.frame.forEach(m => (m.scale.x = (wx + 0.9) / (TX + 0.9)));
+  // On a wide screen the table is also made deeper, so its near rail falls below the picture like the far one above.
+  const deep = narrow ? 1 : 1.18;
+  if (V3.parts)
+    V3.parts.frame.forEach(m => {
+      m.scale.x = (wx + 0.9) / (TX + 0.9);
+      m.scale.z = deep;
+    });
+  if (V3.deep !== deep) {
+    V3.deep = deep;
+    V3.theme = ''; // repaint the felt so its printed square stays square
+    queue3d();
+  }
   const ex = MELD_Z + side(1) + TH / 2 + 0.25,
     ez = MELD_Z + NEAR + TH / 2 + 0.25,
     spot = handSpot(),
@@ -858,10 +866,6 @@ function fitCamera() {
     for (const z of [-ez, ez]) pts.push(new THREE.Vector3(x, 0, z), new THREE.Vector3(x, TH, z));
   for (const x of [-hw, hw])
     pts.push(new THREE.Vector3(x, 1.2 * spot.k + 0.6, spot.z), new THREE.Vector3(x, 0, spot.z + 0.7));
-  // On a wide screen the far rail is the top of the picture and goes just past it, as when you sit at the table and
-  // look across: only the side rails show.
-  const far = new THREE.Vector3(0, 0.5, -TZ);
-  if (!narrow) pts.push(far);
   const tz = 0.4;
   let off = 0,
     pitch = 0;
@@ -911,14 +915,12 @@ function fitCamera() {
     const f = fits(d);
     if (f.hi - f.lo >= (yHi - yLo) * 0.97) break;
   }
-  // Any height left over goes above the table on a narrow screen (your edge stays at the bottom), below your hand on a
-  // wide one (the far rail stays just out of the picture).
-  if (narrow) {
+  // Any height left over goes above the table on a narrow screen (your edge stays at the bottom). On a wide one the
+  // far tiles touch the top of the picture, so the table runs off it as when you sit at it and look across (only the
+  // side rails show), and any height left over goes below your hand.
+  {
     const f = fits(d);
-    off -= (f.lo - yLo) / 2;
-  } else {
-    fits(d);
-    off += (1.015 - far.clone().project(cam).y) / 2;
+    off += narrow ? -(f.lo - yLo) / 2 : (yHi - f.hi) / 2;
   }
   fits(d);
   const changed = Math.abs(pitch - V3.pitch) > 1e-6 || wasNarrow !== narrow;
