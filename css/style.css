@@ -717,6 +717,9 @@ body.noscroll{overflow:hidden}
    their height so your hand has room at its near edge. */
 .stage.v3d .handrow{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .stage.v3d .me>.mebar{justify-self:center;margin:12px 0 2px}
+/* In 3D the table's height comes from the screen, not from the hidden 2D layout inside it, which grows and shrinks
+   as the ponds fill and would move the camera with it. */
+.stage.v3d .table{height:max(420px,calc(100svh - 307px));overflow:hidden}
 .tool.view span{font-variant-numeric:tabular-nums;font-weight:800}
 /* In 3D on a wide table the scene fills the table and the seat plates float over it (table3d.js places them):
    the side seats' at the edges beside their hands, the seat across in the top-right corner; the log line stays in
@@ -726,9 +729,9 @@ body.noscroll{overflow:hidden}
   .table.v3d .opp.top .plate{flex-direction:row}
   .table.v3d .opp.top .ph{flex-direction:row;border-radius:999px;padding:4px 12px 4px 4px;gap:6px;text-align:left}
   .table.v3d .opp.top .lv,.table.v3d .opp.top .nm small{display:none}
-  .table.v3d .opp.left,.table.v3d .opp.right,.table.v3d .opp.top{position:absolute;grid-area:auto;transform:translate(-50%,-50%);z-index:2}
+  .table.v3d .opp.left,.table.v3d .opp.right,.table.v3d .opp.top{position:absolute;grid-area:auto;width:max-content;transform:translate(-50%,-50%);z-index:2}
   .table.v3d .opp .ph{backdrop-filter:blur(6px)}
-  .stage.v3d .table{padding-bottom:calc(var(--tpad) + var(--tw)*1.5 + 8px)}
+  .stage.v3d .table{height:max(360px,calc(100svh - 216px));padding-bottom:calc(var(--tpad) + var(--tw)*1.5 + 8px)}
   .table.v3d .opp .pb{display:none}
   .table.v3d>.ticker{z-index:2;max-width:calc((100% - 2*var(--tpad))*.13);padding:3px 8px;border-radius:8px;background:color-mix(in srgb,var(--panel) 78%,transparent);backdrop-filter:blur(6px)}
 }

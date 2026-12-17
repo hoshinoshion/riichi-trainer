@@ -19,6 +19,7 @@ const V3 = {
   tiles: new Map(), // id → { g: Group, body, back, face, pose, from, t0 }
   theme: '',
   pitch: 0.9, // camera pitch (radians), set by fitCamera
+  deal: '', // the deal on the table (seed and hand number), to tell a new deal from a move in this one
   deep: 1, // how much deeper than wide the table's frame is drawn (set by fitCamera)
   narrow: false, // a tall narrow screen (set by fitCamera); the table is less wide there
   hand: [], // ids of your hand tiles in the scene, left to right
@@ -610,9 +611,17 @@ function tileMesh(id) {
 function sync3d() {
   if (!V3.on || !G || !V3.parts) return;
   applyTheme3d();
+  // A new deal (or game) puts every tile straight in its place: gliding all 136 tiles from the last hand's spots
+  // at once looks as if the whole table moved.
+  const deal = G.seed + ':' + G.dealt,
+    fresh = deal !== V3.deal;
+  if (fresh) {
+    V3.deal = deal;
+    V3.tiles.forEach(m => (m.pose = null));
+  }
   const want = layout(),
     now = performance.now(),
-    anim = motion3d();
+    anim = motion3d() && !fresh;
   for (let id = 0; id < 136; id++) {
     const q = want.get(id);
     let m = V3.tiles.get(id);
@@ -670,6 +679,7 @@ function sync3d() {
   });
   for (; r < P.recs.length; r++) P.recs[r].visible = false;
   paintConsole();
+  placePlates(); // a plate's width changes with its content (riichi tag)
   draw3d();
 }
 const samePose = (a, b) =>
