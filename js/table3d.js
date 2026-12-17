@@ -19,7 +19,7 @@ const V3 = {
   tiles: new Map(), // id → { g: Group, body, back, face, pose, from, t0 }
   theme: '',
   pitch: 0.9, // camera pitch (radians), set by fitCamera
-  narrow: false, // a tall narrow screen (set by fitCamera)
+  narrow: false, // a tall narrow screen (set by fitCamera); the table is less wide there
   hand: [], // ids of your hand tiles in the scene, left to right
   hover: -1, // the hand tile under the pointer
   /** @type {any} */ ray: null,
@@ -38,13 +38,20 @@ const TW = 1,
   GAP = 0.04,
   STEP = TW + GAP;
 // Layout, in a seat's own frame (x to the player's right, z toward the player, y up): the centre console, the
-// pond's first row, the concealed hand and the melds. Half the table's width is TABLE.
+// pond's first row, the concealed hand and the melds. The table is wider than deep: the side seats (1 and 3) sit
+// further out than you and the seat across, by side(p) (less on a tall narrow screen, which is short of width).
+// Half the table's widest width is TX, half its depth TZ.
 const CONSOLE = 6.6,
   POND_Z = CONSOLE / 2 + 0.3,
   HAND_Z = 9.6,
   MELD_Z = 10.15,
   MELD_X = 10.9,
-  TABLE = 12.2;
+  TABLE = 12.2,
+  NEAR = -0.8,
+  WIDE = 1.8,
+  TX = TABLE + WIDE,
+  TZ = TABLE + NEAR;
+const side = p => (p % 2 ? (V3.narrow ? 0.5 : WIDE) : NEAR);
 const MOVE_MS = 320;
 
 // ===================== Switching =====================
@@ -198,49 +205,48 @@ function buildScene() {
   };
 
   // Felt with printed lines, under a soft pool of light (a canvas), set into a rounded lacquered rail.
-  const feltTex = tex(canvasOf(1024, 1024));
+  const feltTex = tex(canvasOf(1024, Math.round((1024 * TZ) / TX)));
   mat.felt.map = feltTex;
-  const felt = new THREE.Mesh(new THREE.PlaneGeometry(TABLE * 2, TABLE * 2), mat.felt);
+  const felt = new THREE.Mesh(new THREE.PlaneGeometry(TX * 2, TZ * 2), mat.felt);
   felt.rotation.x = -Math.PI / 2;
   felt.receiveShadow = true;
   scene.add(felt);
-  const rounded = (s, h, r) => {
-    s.moveTo(-h + r, -h);
-    s.lineTo(h - r, -h);
-    s.quadraticCurveTo(h, -h, h, -h + r);
-    s.lineTo(h, h - r);
-    s.quadraticCurveTo(h, h, h - r, h);
-    s.lineTo(-h + r, h);
-    s.quadraticCurveTo(-h, h, -h, h - r);
-    s.lineTo(-h, -h + r);
-    s.quadraticCurveTo(-h, -h, -h + r, -h);
+  const frame = [felt];
+  const rounded = (s, w, h, r) => {
+    s.moveTo(-w + r, -h);
+    s.lineTo(w - r, -h);
+    s.quadraticCurveTo(w, -h, w, -h + r);
+    s.lineTo(w, h - r);
+    s.quadraticCurveTo(w, h, w - r, h);
+    s.lineTo(-w + r, h);
+    s.quadraticCurveTo(-w, h, -w, h - r);
+    s.lineTo(-w, -h + r);
+    s.quadraticCurveTo(-w, -h, -w + r, -h);
     return s;
   };
-  const RAIL = 1.5;
-  const ring = rounded(new THREE.Shape(), TABLE + RAIL, 1.2);
-  ring.holes.push(rounded(new THREE.Shape(), TABLE + 0.02, 0.35));
+  // A slim, low rail in a darker shade of the felt, so the frame stays in the background.
+  const RAIL = 0.75;
+  const ring = rounded(new THREE.Shape(), TX + RAIL, TZ + RAIL, 0.9);
+  ring.holes.push(rounded(new THREE.Shape(), TX + 0.02, TZ + 0.02, 0.4));
   const railGeo = new THREE.ExtrudeGeometry(ring, {
-    depth: 0.5,
+    depth: 0.12,
     bevelEnabled: true,
-    bevelThickness: 0.28,
-    bevelSize: 0.3,
-    bevelSegments: 6,
+    bevelThickness: 0.14,
+    bevelSize: 0.16,
+    bevelSegments: 4,
     curveSegments: 12
   });
   railGeo.rotateX(-Math.PI / 2);
   railGeo.translate(0, 0.05, 0);
   const rail = new THREE.Mesh(railGeo, mat.rail);
-  rail.castShadow = rail.receiveShadow = true;
+  rail.receiveShadow = true;
   scene.add(rail);
-  // Its outline: the same frame a little larger, drawn inside out in the line colour.
-  const railLine = new THREE.Mesh(railGeo, mat.line);
-  railLine.scale.set(1.006, 1.12, 1.006);
-  railLine.position.y = -0.04;
-  scene.add(railLine);
+  frame.push(rail);
   // The table's body under the rail, so its edge reads as a solid table rather than a floating frame.
-  const skirt = new THREE.Mesh(new THREE.BoxGeometry((TABLE + RAIL) * 2, 6, (TABLE + RAIL) * 2), mat.skirt);
+  const skirt = new THREE.Mesh(new THREE.BoxGeometry((TX + RAIL + 0.16) * 2, 6, (TZ + RAIL + 0.16) * 2), mat.skirt);
   skirt.position.y = -3.05;
   scene.add(skirt);
+  frame.push(skirt);
 
   // The centre console: a rounded lacquered box with a glass display (seat winds, scores, turn light, round,
   // honba, deposits and wall count glow through it).
@@ -323,7 +329,7 @@ function buildScene() {
     g.translate(0, TD + 0.002, 0);
     geo.faces.push(g);
   }
-  V3.parts = { mat, geo, felt: feltTex, con: conTex, atlas, atlasTex, sticks, mark, recs, sun };
+  V3.parts = { mat, geo, frame, felt: feltTex, con: conTex, atlas, atlasTex, sticks, mark, recs, sun };
 }
 
 // Faces: the same SVGs as the 2D tiles (render.js face()), drawn once per theme into one atlas texture.
@@ -382,8 +388,9 @@ function applyTheme3d() {
     railC = col(css('--rail3d')),
     ivory = col(css('--ivory'));
   // Flat cartoon colours: each part one clear colour, the light and shadow sides done by the toon steps.
-  mat.rail.color = railC.clone().lerp(white, 0.08);
-  mat.skirt.color = railC.clone().lerp(black, 0.35);
+  // The rail: a deeper shade of the felt with a touch of the theme's wood, so it frames the cloth quietly.
+  mat.rail.color = feltC.clone().lerp(black, 0.42).lerp(railC, 0.18);
+  mat.skirt.color = feltC.clone().lerp(black, 0.62);
   mat.conBody.color = col(css('--console3d')).lerp(railC, 0.3);
   mat.ivory.color = ivory.clone();
   mat.handIvory.color = ivory.clone();
@@ -400,22 +407,21 @@ function applyTheme3d() {
   {
     const c = P.felt.image,
       n = c.width,
-      u = n / (TABLE * 2),
+      m = c.height,
+      u = n / (TX * 2),
       ctx = c.getContext('2d');
     ctx.fillStyle = hex(feltC);
-    ctx.fillRect(0, 0, n, n);
-    ctx.strokeStyle = hex(feltC.clone().lerp(white, 0.28));
-    ctx.lineWidth = 5;
-    const inset = 0.55 * u;
-    ctx.strokeRect(inset, inset, n - 2 * inset, n - 2 * inset);
-    ctx.lineWidth = 2;
-    ctx.strokeRect(inset + 10, inset + 10, n - 2 * inset - 20, n - 2 * inset - 20);
+    ctx.fillRect(0, 0, n, m);
+    ctx.strokeStyle = hex(feltC.clone().lerp(white, 0.22));
+    ctx.lineWidth = 4;
+    const inset = 0.45 * u;
+    ctx.strokeRect(inset, inset, n - 2 * inset, m - 2 * inset);
     const sq = (POND_Z + 3 * (TH + GAP) + 0.45) * u,
       r = 0.9 * u;
-    ctx.globalAlpha = 0.6;
+    ctx.globalAlpha = 0.5;
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.roundRect(n / 2 - sq, n / 2 - sq, 2 * sq, 2 * sq, r);
+    ctx.roundRect(n / 2 - sq, m / 2 - sq, 2 * sq, 2 * sq, r);
     ctx.stroke();
     ctx.globalAlpha = 1;
     P.felt.needsUpdate = true;
@@ -475,7 +481,9 @@ function layout() {
       i++;
     }
     // Melds from the right-hand corner leftward, the called tile sideways on the side it came from.
-    let right = MELD_X;
+    const hz = HAND_Z + side(p),
+      mz = MELD_Z + side(p);
+    let right = p % 2 ? MELD_X - 0.5 : MELD_X;
     for (const m of pl.melds) {
       const added = m.type === 'kakan' ? m.ids[3] : null;
       const others = m.ids.filter(id => id !== m.called && id !== added).sort((a, b) => a - b);
@@ -493,15 +501,9 @@ function layout() {
         const w = e.yoko ? TH : TW,
           extra = { same: tt(e.id) === same && !e.down };
         if (e.yoko) {
-          put(e.id, { p, x: mx + w / 2, z: MELD_Z + TH / 2 - TW / 2, ry: Math.PI / 2 }, extra);
-          if (added != null)
-            put(added, { p, x: mx + w / 2, z: MELD_Z + TH / 2 - TW * 1.5 - GAP, ry: Math.PI / 2 }, extra);
-        } else
-          put(
-            e.id,
-            e.down ? { p, x: mx + w / 2, y: TD, z: MELD_Z, rz: Math.PI } : { p, x: mx + w / 2, z: MELD_Z },
-            extra
-          );
+          put(e.id, { p, x: mx + w / 2, z: mz + TH / 2 - TW / 2, ry: Math.PI / 2 }, extra);
+          if (added != null) put(added, { p, x: mx + w / 2, z: mz + TH / 2 - TW * 1.5 - GAP, ry: Math.PI / 2 }, extra);
+        } else put(e.id, e.down ? { p, x: mx + w / 2, y: TD, z: mz, rz: Math.PI } : { p, x: mx + w / 2, z: mz }, extra);
         mx += w + GAP;
       }
       right -= width + 0.25;
@@ -518,10 +520,10 @@ function layout() {
       end = Math.min(span / 2, right - 0.5);
     let hx = end - span;
     for (const id of ids) {
-      put(id, { p, x: hx + TW / 2, y: TH / 2, z: HAND_Z, rx: Math.PI / 2 });
+      put(id, { p, x: hx + TW / 2, y: TH / 2, z: hz, rx: Math.PI / 2 });
       hx += STEP;
     }
-    if (drawn != null) put(drawn, { p, x: hx + 0.3 + TW / 2, y: TH / 2, z: HAND_Z, rx: Math.PI / 2 });
+    if (drawn != null) put(drawn, { p, x: hx + 0.3 + TW / 2, y: TH / 2, z: hz, rx: Math.PI / 2 });
   }
   // Dora indicators on the console, small: the revealed ones face up, the rest face down.
   for (let i = 0; i < 5; i++) {
@@ -543,12 +545,13 @@ function layout() {
 // lifted, recommended tiles with a glow in front, tiles you may not discard darkened, the focused or hovered one
 // raised a little.
 // Your hand stands on the felt at your edge of the table, a little larger on a tall narrow screen.
-const handSpot = () => ({ k: V3.narrow ? 1.28 : 1.15, z: HAND_Z + 0.9, y: 0 });
+const handSpot = () => ({ k: V3.narrow ? 1.28 : 1.2, z: HAND_Z + NEAR + 0.9, y: 0 });
 function ownHand(put, right) {
   const els = $$('#hand .tile[data-id]'),
     spot = handSpot(),
     k = spot.k,
-    a = Math.PI / 2 - V3.pitch * 0.8, // tilt back from upright
+    // Leant back until the faces look straight at the camera.
+    a = Math.PI / 2 - Math.atan2(V3.cam.position.y - TH * 0.6 * k, V3.cam.position.z - spot.z),
     lift = (TH / 2) * Math.sin(a) * k + spot.y,
     step = STEP * k,
     gap = 0.35 * k,
@@ -690,7 +693,7 @@ function currentPose(m) {
 }
 function spawnPose(id, q) {
   const own = G.players[0].river.some(r => r.id === id);
-  if (own) return Object.assign(toWorld({ p: 0, x: 0, y: 2.2, z: TABLE + 1 }), { rx: -0.5, ry: q.ry, rz: 0, k: 1 });
+  if (own) return Object.assign(toWorld({ p: 0, x: 0, y: 2.2, z: TZ + 1 }), { rx: -0.5, ry: q.ry, rz: 0, k: 1 });
   return Object.assign({}, q, { y: q.y + 1.4 });
 }
 // Advance the moves and draw one frame; keeps drawing while anything is still moving.
@@ -842,12 +845,16 @@ function fitCamera() {
   // the picture.
   const wasNarrow = V3.narrow;
   V3.narrow = narrow; // handSpot() depends on it
-  const edge = MELD_Z + TH / 2 + 0.25,
+  // The table's width follows the screen: its frame is built at the widest and narrowed along x.
+  const wx = TABLE + side(1);
+  if (V3.parts) V3.parts.frame.forEach(m => (m.scale.x = (wx + 0.9) / (TX + 0.9)));
+  const ex = MELD_Z + side(1) + TH / 2 + 0.25,
+    ez = MELD_Z + NEAR + TH / 2 + 0.25,
     spot = handSpot(),
     hw = 7.6 * spot.k,
     pts = [];
-  for (const x of [-edge, edge])
-    for (const z of [-edge, edge]) pts.push(new THREE.Vector3(x, 0, z), new THREE.Vector3(x, TH, z));
+  for (const x of [-ex, ex])
+    for (const z of [-ez, ez]) pts.push(new THREE.Vector3(x, 0, z), new THREE.Vector3(x, TH, z));
   for (const x of [-hw, hw])
     pts.push(new THREE.Vector3(x, 1.2 * spot.k + 0.6, spot.z), new THREE.Vector3(x, 0, spot.z + 0.7));
   const tz = 0.4;
@@ -891,7 +898,7 @@ function fitCamera() {
   // Seated at the table, looking across it: start from a low angle and only look further down while the table
   // does not yet fill the height (a wide screen is short of height, a tall one of width).
   const lowest = narrow ? 46 : 33,
-    highest = narrow ? 56 : 58;
+    highest = narrow ? 62 : 50;
   let d = 40;
   for (let deg = lowest; deg <= highest; deg += 1) {
     pitch = (deg * Math.PI) / 180;
@@ -902,7 +909,7 @@ function fitCamera() {
   // Any height left over goes above the table: your edge stays at the bottom, as when you sit at it.
   {
     const f = fits(d);
-    off += (f.lo - yLo) / 2;
+    off -= (f.lo - yLo) / 2;
   }
   fits(d);
   const changed = Math.abs(pitch - V3.pitch) > 1e-6 || wasNarrow !== narrow;
@@ -918,10 +925,12 @@ function placePlates() {
       el.style.left = el.style.top = '';
       continue;
     }
-    const v = new THREE.Vector3(p === 1 ? TABLE + 2.2 : -TABLE - 2.2, 0.6, -6).project(V3.cam),
-      half = el.offsetWidth / 2 + 8;
+    // At the far side of the table's edge, as far out as the picture allows, so it never covers that seat's tiles.
+    const v = new THREE.Vector3(p === 1 ? TX + 3 : -TX - 3, 0.6, -TZ * 0.75).project(V3.cam),
+      half = el.offsetWidth / 2 + 6,
+      top = el.offsetHeight / 2 + 6;
     const x = Math.min(V3.w - half, Math.max(half, ((v.x + 1) / 2) * V3.w)),
-      y = ((1 - v.y) / 2) * V3.h;
+      y = Math.max(top, ((1 - v.y) / 2) * V3.h);
     el.style.left = Math.round(x) + 'px';
     el.style.top = Math.round(y) + 'px';
   }
