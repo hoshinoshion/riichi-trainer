@@ -106,8 +106,7 @@ async function load3d() {
   r.outputColorSpace = THREE.SRGBColorSpace;
   r.shadowMap.enabled = true;
   r.shadowMap.type = THREE.PCFShadowMap;
-  r.toneMapping = THREE.NeutralToneMapping;
-  r.toneMappingExposure = 0.95;
+
   V3.r = r;
   $('.table').prepend(canvas);
   bindPointer(canvas);
@@ -141,26 +140,18 @@ function buildScene() {
   const scene = new THREE.Scene();
   V3.scene = scene;
   V3.cam = new THREE.PerspectiveCamera(36, 1, 1, 200);
-  // Reflections from a soft studio room, so the lacquered tiles, rail and console catch highlights.
-  const pmrem = new THREE.PMREMGenerator(V3.r);
-  scene.environment = pmrem.fromScene(new THREE.RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.55;
-  pmrem.dispose();
-  scene.add(new THREE.HemisphereLight(0xfff8ee, 0x302820, 0.35));
-  // The lamp above the table, a little to your left and behind you: tiles cast soft shadows toward the centre.
-  const sun = new THREE.DirectionalLight(0xfff3e2, 2.3);
+  // Cartoon lighting: an even fill from above and one lamp for the light and shadow sides; no reflections.
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xb8b0a0, 1.25));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.7);
   sun.position.set(-6, 22, 11);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 15, bottom: -15, near: 1, far: 60 });
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.02;
-  sun.shadow.radius = 4;
-  sun.shadow.blurSamples = 12;
+  sun.shadow.radius = 2;
+  sun.shadow.blurSamples = 8;
   scene.add(sun);
-  const fill = new THREE.DirectionalLight(0xdfe8ff, 0.45);
-  fill.position.set(8, 10, -10);
-  scene.add(fill);
 
   const aniso = V3.r.capabilities.getMaxAnisotropy();
   const tex = c => {
@@ -169,43 +160,40 @@ function buildScene() {
     t.anisotropy = aniso;
     return t;
   };
-  const phys = o => new THREE.MeshPhysicalMaterial(o);
+  // Toon shading: three flat steps of light instead of a smooth falloff, and dark outlines around the shapes.
+  const steps = canvasOf(3, 1),
+    sctx = steps.getContext('2d');
+  [150, 205, 255].forEach((v, i) => {
+    sctx.fillStyle = `rgb(${v},${v},${v})`;
+    sctx.fillRect(i, 0, 1, 1);
+  });
+  const grad = new THREE.CanvasTexture(steps);
+  grad.minFilter = grad.magFilter = THREE.NearestFilter;
+  grad.generateMipmaps = false;
+  const toon = (o = {}) => new THREE.MeshToonMaterial(Object.assign({ gradientMap: grad }, o));
+  const printed = {
+    transparent: true,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2
+  };
   const mat = {
-    // Felt: matte, with a velvet sheen at grazing angles.
-    felt: phys({ roughness: 0.95, sheen: 0.5, sheenRoughness: 0.7, envMapIntensity: 0.35 }),
-    // Rail and console body: lacquered wood.
-    rail: phys({ roughness: 0.42, clearcoat: 0.9, clearcoatRoughness: 0.18 }),
-    skirt: phys({ roughness: 0.6 }),
-    conBody: phys({ roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.12 }),
-    // The console's display: dark glass, the text glowing through it.
-    screen: phys({ color: 0x050607, roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05, emissive: 0xffffff }),
-    // Tiles: polished resin.
-    ivory: phys({ roughness: 0.26, clearcoat: 0.6, clearcoatRoughness: 0.16 }),
-    same: phys({ roughness: 0.26, clearcoat: 0.6, clearcoatRoughness: 0.16 }),
-    dim: phys({ roughness: 0.4, clearcoat: 0.3 }),
-    // Your hand faces the camera, where the glossy finish would mirror the room as a haze over the faces: it gets a
-    // satin finish instead.
-    handIvory: phys({ roughness: 0.55, envMapIntensity: 0.25 }),
-    handFace: phys({
-      roughness: 0.6,
-      envMapIntensity: 0.15,
-      transparent: true,
-      polygonOffset: true,
-      polygonOffsetFactor: -2,
-      polygonOffsetUnits: -2
-    }),
-    back: phys({ roughness: 0.24, clearcoat: 0.8, clearcoatRoughness: 0.12 }),
-    face: phys({
-      roughness: 0.4,
-      clearcoat: 0.25,
-      clearcoatRoughness: 0.16,
-      transparent: true,
-      polygonOffset: true,
-      polygonOffsetFactor: -2,
-      polygonOffsetUnits: -2
-    }),
-    stick: phys({ roughness: 0.3, clearcoat: 0.7 }),
-    dot: phys({ roughness: 0.3, clearcoat: 0.7 }),
+    felt: toon(),
+    rail: toon(),
+    skirt: toon(),
+    conBody: toon(),
+    // The console's display: its canvas shown as it is, unlit.
+    screen: new THREE.MeshBasicMaterial(),
+    ivory: toon(),
+    same: toon(),
+    dim: toon(),
+    handIvory: toon(),
+    handFace: toon(printed),
+    back: toon(),
+    face: toon(printed),
+    stick: toon(),
+    dot: toon(),
+    line: new THREE.MeshBasicMaterial({ side: THREE.BackSide }),
     glow: new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })
   };
 
@@ -241,13 +229,14 @@ function buildScene() {
   });
   railGeo.rotateX(-Math.PI / 2);
   railGeo.translate(0, 0.05, 0);
-  const woodTex = tex(canvasOf(512, 512));
-  woodTex.wrapS = woodTex.wrapT = THREE.RepeatWrapping;
-  woodTex.repeat.set(0.09, 0.09);
-  mat.rail.map = woodTex;
   const rail = new THREE.Mesh(railGeo, mat.rail);
   rail.castShadow = rail.receiveShadow = true;
   scene.add(rail);
+  // Its outline: the same frame a little larger, drawn inside out in the line colour.
+  const railLine = new THREE.Mesh(railGeo, mat.line);
+  railLine.scale.set(1.006, 1.12, 1.006);
+  railLine.position.y = -0.04;
+  scene.add(railLine);
   // The table's body under the rail, so its edge reads as a solid table rather than a floating frame.
   const skirt = new THREE.Mesh(new THREE.BoxGeometry((TABLE + RAIL) * 2, 6, (TABLE + RAIL) * 2), mat.skirt);
   skirt.position.y = -3.05;
@@ -258,8 +247,13 @@ function buildScene() {
   const con = new THREE.Mesh(new THREE.RoundedBoxGeometry(CONSOLE, CON_H * 2, CONSOLE, 4, 0.2), mat.conBody);
   con.castShadow = con.receiveShadow = true;
   scene.add(con);
+  const conLine = new THREE.Mesh(
+    new THREE.RoundedBoxGeometry(CONSOLE + 0.14, CON_H * 2 + 0.14, CONSOLE + 0.14, 4, 0.26),
+    mat.line
+  );
+  scene.add(conLine);
   const conTex = tex(canvasOf(1024, 1024));
-  mat.screen.emissiveMap = conTex;
+  mat.screen.map = conTex;
   const screen = new THREE.Mesh(new THREE.PlaneGeometry(CONSOLE - 0.5, CONSOLE - 0.5), mat.screen);
   screen.rotation.x = -Math.PI / 2;
   screen.position.y = CON_H + 0.004;
@@ -311,7 +305,10 @@ function buildScene() {
   back.translate(0, (TB + 0.04) / 2, 0);
   const body = new THREE.RoundedBoxGeometry(TW, TD - TB + 0.02, TH, 3, 0.09);
   body.translate(0, TB - 0.02 + (TD - TB + 0.02) / 2, 0);
-  const geo = { back, body, faces: [] };
+  // The outline around a tile: a slightly larger block drawn inside out.
+  const line = new THREE.RoundedBoxGeometry(TW + 0.07, TD + 0.07, TH + 0.07, 2, 0.12);
+  line.translate(0, TD / 2, 0);
+  const geo = { back, body, line, faces: [] };
   const atlas = canvasOf(ATLAS.cols * ATLAS.cw, ATLAS.rows * ATLAS.ch);
   const atlasTex = tex(atlas);
   mat.face.map = mat.handFace.map = atlasTex;
@@ -326,7 +323,7 @@ function buildScene() {
     g.translate(0, TD + 0.002, 0);
     geo.faces.push(g);
   }
-  V3.parts = { mat, geo, felt: feltTex, wood: woodTex, con: conTex, atlas, atlasTex, sticks, mark, recs, sun };
+  V3.parts = { mat, geo, felt: feltTex, con: conTex, atlas, atlasTex, sticks, mark, recs, sun };
 }
 
 // Faces: the same SVGs as the 2D tiles (render.js face()), drawn once per theme into one atlas texture.
@@ -382,93 +379,48 @@ function applyTheme3d() {
     black = new THREE.Color(0x000000),
     hex = c => '#' + c.getHexString(),
     feltC = col(css('--felt3d')),
-    railC = col(css('--rail3d'));
-  mat.rail.color = white.clone();
-  mat.skirt.color = railC.clone().lerp(black, 0.55);
-  mat.conBody.color = col(css('--console3d')).lerp(railC, 0.25);
-  mat.ivory.color = col(css('--ivory'));
-  mat.handIvory.color = col(css('--ivory'));
+    railC = col(css('--rail3d')),
+    ivory = col(css('--ivory'));
+  // Flat cartoon colours: each part one clear colour, the light and shadow sides done by the toon steps.
+  mat.rail.color = railC.clone().lerp(white, 0.08);
+  mat.skirt.color = railC.clone().lerp(black, 0.35);
+  mat.conBody.color = col(css('--console3d')).lerp(railC, 0.3);
+  mat.ivory.color = ivory.clone();
+  mat.handIvory.color = ivory.clone();
   mat.back.color = col(css('--back'));
-  mat.same.color = col(css('--ivory')).lerp(col(css('--gold')), 0.5);
-  mat.same.emissive = col(css('--gold'));
-  mat.same.emissiveIntensity = 0.18;
-  mat.dim.color = col(css('--ivory')).lerp(black, 0.45);
+  mat.same.color = ivory.clone().lerp(col(css('--gold')), 0.55);
+  mat.dim.color = ivory.clone().lerp(black, 0.4);
   mat.stick.color = col(css('--stick'));
   mat.dot.color = col(css('--t-red'));
   mat.glow.color = col(css('--gold'));
+  mat.line.color = railC.clone().lerp(black, 0.72);
   mat.felt.color = white.clone();
-  mat.felt.sheenColor = feltC.clone().lerp(white, 0.2);
-  // The felt: the theme's colour, lighter under the lamp and darker toward the rail, a fine fibre grain, and the
-  // printed lines of a table: a border inside the rail and a square around the ponds.
+  // The felt: one flat colour, with the printed lines of a table in a lighter shade: a double border inside the
+  // rail and a rounded square around the ponds.
   {
     const c = P.felt.image,
       n = c.width,
       u = n / (TABLE * 2),
       ctx = c.getContext('2d');
-    const grd = ctx.createRadialGradient(n / 2, n * 0.52, n * 0.04, n / 2, n / 2, n * 0.75);
-    grd.addColorStop(0, hex(feltC.clone().lerp(white, 0.14)));
-    grd.addColorStop(0.5, hex(feltC));
-    grd.addColorStop(1, hex(feltC.clone().lerp(black, 0.55)));
-    ctx.fillStyle = grd;
+    ctx.fillStyle = hex(feltC);
     ctx.fillRect(0, 0, n, n);
-    ctx.strokeStyle = hex(feltC.clone().lerp(white, 0.22));
-    ctx.globalAlpha = 0.5;
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = hex(feltC.clone().lerp(white, 0.28));
+    ctx.lineWidth = 5;
     const inset = 0.55 * u;
     ctx.strokeRect(inset, inset, n - 2 * inset, n - 2 * inset);
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(inset + 7, inset + 7, n - 2 * inset - 14, n - 2 * inset - 14);
-    const sq = (POND_Z + 3 * (TH + GAP) + 0.45) * u;
-    ctx.globalAlpha = 0.22;
     ctx.lineWidth = 2;
-    ctx.strokeRect(n / 2 - sq, n / 2 - sq, 2 * sq, 2 * sq);
+    ctx.strokeRect(inset + 10, inset + 10, n - 2 * inset - 20, n - 2 * inset - 20);
+    const sq = (POND_Z + 3 * (TH + GAP) + 0.45) * u,
+      r = 0.9 * u;
+    ctx.globalAlpha = 0.6;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(n / 2 - sq, n / 2 - sq, 2 * sq, 2 * sq, r);
+    ctx.stroke();
     ctx.globalAlpha = 1;
-    grain(ctx, n, n, 10);
     P.felt.needsUpdate = true;
   }
-  // Wood grain for the rail: long wavy streaks in lighter and darker shades of the rail colour.
-  {
-    const c = P.wood.image,
-      n = c.width,
-      ctx = c.getContext('2d');
-    ctx.fillStyle = hex(railC);
-    ctx.fillRect(0, 0, n, n);
-    let x = 11;
-    const rnd = () => (x = (x * 16807) % 2147483647) / 2147483647; // fixed tiny generator, never the game's rand()
-    for (let i = 0; i < 140; i++) {
-      const y0 = rnd() * n,
-        amp = 2 + rnd() * 6,
-        f = 1 + Math.floor(rnd() * 3),
-        light = rnd() < 0.5;
-      ctx.strokeStyle = hex(railC.clone().lerp(light ? white : black, 0.05 + rnd() * 0.08));
-      ctx.globalAlpha = 0.2 + rnd() * 0.25;
-      ctx.lineWidth = 1 + rnd() * 3;
-      ctx.beginPath();
-      for (let k = 0; k <= n; k += 8) {
-        const y = y0 + Math.sin((k / n) * Math.PI * 2 * f + i) * amp;
-        if (k) ctx.lineTo(k, y);
-        else ctx.moveTo(k, y);
-      }
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-    P.wood.needsUpdate = true;
-  }
   paintAtlas();
-}
-// Fine fibre noise over a canvas (a fixed generator: cosmetic only, never the game's rand()).
-function grain(ctx, w, h, amount) {
-  let x = 7;
-  const img = ctx.getImageData(0, 0, w, h),
-    d = img.data;
-  for (let i = 0; i < d.length; i += 4) {
-    x = (x * 16807) % 2147483647;
-    const v = (x / 2147483647 - 0.5) * amount;
-    d[i] += v;
-    d[i + 1] += v;
-    d[i + 2] += v;
-  }
-  ctx.putImageData(img, 0, 0);
 }
 
 // ===================== Placing =====================
@@ -640,10 +592,11 @@ function tileMesh(id) {
     g = new THREE.Group(),
     back = new THREE.Mesh(geo.back, mat.back),
     body = new THREE.Mesh(geo.body, mat.ivory),
-    fc = new THREE.Mesh(geo.faces[0], mat.face);
+    fc = new THREE.Mesh(geo.faces[0], mat.face),
+    outline = new THREE.Mesh(geo.line, mat.line);
   back.castShadow = body.castShadow = true;
   back.receiveShadow = body.receiveShadow = true;
-  g.add(back, body, fc);
+  g.add(outline, back, body, fc);
   g.visible = false;
   V3.scene.add(g);
   m = { g, body, face: fc, red: null, pose: null, from: null, t0: 0 };
@@ -795,11 +748,10 @@ function paintConsole() {
     n = c.width,
     u = n / (CONSOLE - 0.5);
   const ctx = c.getContext('2d');
-  // Drawn as light on black: the canvas is the display's glow (emissive), so black stays dark glass.
   const gold = css('--gold'),
     text = '#ddd8ca',
     muted = 'rgba(221,216,202,.55)';
-  ctx.fillStyle = '#000';
+  ctx.fillStyle = css('--console3d') || '#111';
   ctx.fillRect(0, 0, n, n);
   ctx.strokeStyle = gold;
   ctx.globalAlpha = 0.3;
@@ -966,7 +918,7 @@ function placePlates() {
       el.style.left = el.style.top = '';
       continue;
     }
-    const v = new THREE.Vector3(p === 1 ? TABLE + 0.75 : -TABLE - 0.75, 0.6, -1.5).project(V3.cam),
+    const v = new THREE.Vector3(p === 1 ? TABLE + 2.2 : -TABLE - 2.2, 0.6, -6).project(V3.cam),
       half = el.offsetWidth / 2 + 8;
     const x = Math.min(V3.w - half, Math.max(half, ((v.x + 1) / 2) * V3.w)),
       y = ((1 - v.y) / 2) * V3.h;

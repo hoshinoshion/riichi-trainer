@@ -38,7 +38,10 @@ const NAMES = [
   'AdditiveBlending',
   'Fog',
   'Raycaster',
-  'Vector2'
+  'Vector2',
+  'MeshToonMaterial',
+  'NearestFilter',
+  'BackSide'
 ];
 // From three.js examples (examples/jsm): the studio-light environment for reflections, and rounded boxes.
 const EXTRAS = {

@@ -707,7 +707,7 @@ body.noscroll{overflow:hidden}
 .table.v3d .table3d{display:block;position:absolute;inset:0;width:100%;height:100%;border-radius:inherit;pointer-events:none}
 .table.v3d>.ticker,.table.v3d .arena{position:relative;z-index:1}
 /* A soft vignette over the scene, like a lamp over the table in a darker room. */
-.table.v3d::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(ellipse 75% 70% at 50% 52%,transparent 55%,rgba(0,0,0,.38));z-index:0}
+.table.v3d::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(ellipse 75% 70% at 50% 52%,transparent 60%,rgba(0,0,0,.16));z-index:0}
 .table.v3d .board,.table.v3d .opp .pb{visibility:hidden}
 /* Your hand is drawn in the scene and clicked there; the canvas takes the pointer, the seat plates keep theirs. */
 .table.v3d .table3d{pointer-events:auto;touch-action:manipulation}
