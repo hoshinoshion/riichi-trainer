@@ -2,7 +2,7 @@
 // Same-origin files are network-first, so a new deploy shows up on the next load and the cache is only
 // the offline fallback. Google Fonts are cache-first (the page has local fallback fonts anyway).
 // When adding a public file the app needs offline, add it to SHELL; bump CACHE to drop old entries.
-const CACHE = 'riichi-v6';
+const CACHE = 'riichi-v7';
 const SHELL = [
   './',
   'css/style.css',
@@ -18,7 +18,9 @@ const SHELL = [
   'js/render.js',
   'js/ui.js',
   'js/practice-ui.js',
+  'js/table3d.js',
   'js/shell.js',
+  'vendor/three.min.js',
   'favicon.svg',
   'manifest.webmanifest',
   'manifest.ja.webmanifest',

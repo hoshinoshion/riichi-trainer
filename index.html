@@ -41,6 +41,7 @@ document.querySelector('meta[name=theme-color]').setAttribute('content',{light:'
     <div class="tools">
       <button class="tool menu" id="btnMenu" type="button" aria-controls="drawer" aria-expanded="false" data-i18n-title="menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><span data-i18n="menu">菜单</span></button>
       <button class="tool" id="btnPractice" type="button" data-i18n-title="pr.open"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/></svg><span data-i18n="pr.open">练习</span></button>
+      <button class="tool view" id="btnView" type="button" aria-pressed="false" data-i18n-title="view.to3d"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 20 7.5v9L12 21l-8-4.5v-9zM4 7.5 12 12l8-4.5M12 12v9" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>2D</span></button>
       <button class="tool" id="btnNew" type="button" data-i18n-title="newGame"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-i18n="newGame">新对局</span></button>
       <label class="tool sel" data-i18n-title="set.lang"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3z" fill="none" stroke="currentColor" stroke-width="2"/></svg><span id="langCur"></span>
         <select id="optLang" data-i18n-aria="set.lang"><option value="auto" data-i18n="opt.langAuto">自动（跟随浏览器）</option><option value="ja">日本語</option><option value="en">English</option><option value="zh-CN">简体中文</option><option value="zh-TW">繁體中文</option></select></label>
@@ -81,6 +82,8 @@ document.querySelector('meta[name=theme-color]').setAttribute('content',{light:'
     <section class="card stats"><div class="chead"><h2 data-i18n="stats.title">我的统计</h2><button class="linkbtn" id="btnClearStats" type="button" data-i18n="stats.clear">清除记录</button></div><div id="statsBody"></div></section>
     <section class="card settings">
       <h2 data-i18n="settings">设置</h2>
+      <label class="srow" for="optView"><span data-i18n="set.view">牌桌</span>
+        <select id="optView"><option value="2d" data-i18n="opt.view2d">2D 平面</option><option value="3d" data-i18n="opt.view3d">3D 立体</option></select></label>
       <label class="srow" for="optHint"><span data-i18n="set.hints">学习提示</span>
         <select id="optHint"><option value="full" data-i18n="opt.hintFull">全部显示</option><option value="mistakes" data-i18n="opt.hintMistakes">只在打错时提醒</option><option value="off" data-i18n="opt.hintOff">关闭（考试模式）</option></select></label>
       <label class="srow" for="optOneTap"><span data-i18n="set.oneTap">单击直接出牌</span><input type="checkbox" id="optOneTap"></label>
@@ -141,6 +144,7 @@ document.querySelector('meta[name=theme-color]').setAttribute('content',{light:'
 <script src="js/render.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/practice-ui.js"></script>
+<script src="js/table3d.js"></script>
 <script src="js/shell.js"></script>
 </body>
 </html>

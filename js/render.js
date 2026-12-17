@@ -648,6 +648,9 @@ function renderSquare() {
   flyDiscards(src);
   markSame();
 }
+// Called after every redraw of the table; the 3D table (table3d.js) replaces it to redraw its scene.
+/** @type {() => void} */
+let onTableDrawn = () => {};
 // While you have a tile selected, the same tile wherever it shows on the table (every pond, every meld, the dora
 // indicators) is marked, so you can count how many are already out. Tiles a call took from a pond (shown faded)
 // are left out: the meld shows them.
@@ -657,6 +660,7 @@ function markSame() {
     const e = /** @type {HTMLElement} */ (el);
     e.classList.toggle('same', +e.dataset.t === ty && !e.classList.contains('gone'));
   });
+  onTableDrawn();
 }
 // Melds, the newest one sliding in when it was just called.
 function meldsHTML(p, cls = '') {

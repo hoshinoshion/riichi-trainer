@@ -120,6 +120,49 @@ const check = (ok, msg) => {
     );
   }
 
+  // 3D table: the WebGL scene draws the table at both widths, your discard lands in it, and the header button
+  // switches to 2D and back.
+  for (const [name, viewport] of [
+    ['phone', { width: 390, height: 844 }],
+    ['desktop', { width: 1440, height: 900 }]
+  ]) {
+    const { page, errors } = await open(viewport, { lang: 'en', view: '3d', oneTap: true });
+    await page.waitForSelector('.table.v3d canvas.table3d', { timeout: 15000 }).catch(() => {});
+    const shown = await page.evaluate(() => V3.on && V3.tiles.size > 0);
+    await page.waitForFunction(() => UI.mode === 'discard', null, { timeout: 15000 }).catch(() => {});
+    // Click your first hand tile where the scene draws it (one-tap discard).
+    const hit = await page.evaluate(() => {
+      const id = V3.hand[0],
+        m = V3.tiles.get(id),
+        r = document.querySelector('canvas.table3d').getBoundingClientRect(),
+        v = m.g.position.clone();
+      v.y += 0.5;
+      v.project(V3.cam);
+      return { id, x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
+    });
+    const id = hit.id;
+    await page.mouse.click(hit.x, hit.y);
+    await page.waitForFunction(i => G.players[0].river.some(r => r.id === i), id, { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction(i => V3.tiles.get(i) && V3.tiles.get(i).pose, id, { timeout: 5000 }).catch(() => {});
+    const landed = await page.evaluate(
+      i => G.players[0].river.some(r => r.id === i) && !!(V3.tiles.get(i) && V3.tiles.get(i).g.visible),
+      id
+    );
+    await page.click('#btnView');
+    const flat = await page.evaluate(
+      () => !document.querySelector('.table').classList.contains('v3d') && S.view === '2d'
+    );
+    await page.click('#btnView');
+    await page.waitForSelector('.table.v3d', { timeout: 5000 }).catch(() => {});
+    const back = await page.evaluate(() => V3.on);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    check(
+      shown && landed && flat && back && overflow <= 0 && errors.length === 0,
+      `3D table ${name}: ${shown ? 'drawn' : 'not drawn'}, clicking your tile in the scene ${landed ? 'discards it into the pond' : 'did not discard'}, ${flat && back ? 'switches 2D and back' : 'switch failed'}${overflow > 0 ? ', sideways scroll' : ''}${errors.length ? ', errors: ' + errors.join(' | ') : ''}`
+    );
+    await page.close();
+  }
+
   // Practice: every tab produces a puzzle that can be answered without errors.
   {
     const { page, errors } = await open({ width: 390, height: 844 }, { lang: 'en' });
