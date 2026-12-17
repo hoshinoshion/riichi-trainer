@@ -91,7 +91,9 @@ async function load3d() {
   const r = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
   r.outputColorSpace = THREE.SRGBColorSpace;
   r.shadowMap.enabled = true;
-  r.shadowMap.type = THREE.PCFSoftShadowMap;
+  r.shadowMap.type = THREE.PCFShadowMap;
+  r.toneMapping = THREE.NeutralToneMapping;
+  r.toneMappingExposure = 0.95;
   V3.r = r;
   $('.table').prepend(canvas);
   buildScene();
@@ -118,139 +120,182 @@ function canvasOf(w, h) {
   return c;
 }
 const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+// Heights of the console and where things lie on it.
+const CON_H = 0.42;
 function buildScene() {
   const scene = new THREE.Scene();
   V3.scene = scene;
   V3.cam = new THREE.PerspectiveCamera(30, 1, 1, 200);
-  const hemi = new THREE.HemisphereLight(0xffffff, 0x404040, 1.6);
-  scene.add(hemi);
-  // The lamp above the table, a little to your left and behind you: tiles cast short shadows toward the centre.
-  const sun = new THREE.DirectionalLight(0xffffff, 1.9);
-  sun.position.set(-7, 24, 12);
+  // Reflections from a soft studio room, so the lacquered tiles, rail and console catch highlights.
+  const pmrem = new THREE.PMREMGenerator(V3.r);
+  scene.environment = pmrem.fromScene(new THREE.RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.55;
+  pmrem.dispose();
+  scene.add(new THREE.HemisphereLight(0xfff8ee, 0x302820, 0.35));
+  // The lamp above the table, a little to your left and behind you: tiles cast soft shadows toward the centre.
+  const sun = new THREE.DirectionalLight(0xfff3e2, 2.3);
+  sun.position.set(-6, 22, 11);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 15, bottom: -15, near: 1, far: 60 });
-  sun.shadow.bias = -0.0008;
-  sun.shadow.radius = 3;
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.02;
+  sun.shadow.radius = 4;
+  sun.shadow.blurSamples = 12;
   scene.add(sun);
+  const fill = new THREE.DirectionalLight(0xdfe8ff, 0.45);
+  fill.position.set(8, 10, -10);
+  scene.add(fill);
 
-  const mat = {
-    felt: new THREE.MeshStandardMaterial({ roughness: 0.95 }),
-    rail: new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.05 }),
-    consoleTop: new THREE.MeshStandardMaterial({ roughness: 0.6 }),
-    ivory: new THREE.MeshStandardMaterial({ roughness: 0.38 }),
-    same: new THREE.MeshStandardMaterial({ roughness: 0.38 }),
-    back: new THREE.MeshStandardMaterial({ roughness: 0.42 }),
-    face: new THREE.MeshStandardMaterial({ roughness: 0.4, transparent: true, polygonOffset: true }),
-    stick: new THREE.MeshStandardMaterial({ roughness: 0.5 }),
-    dot: new THREE.MeshStandardMaterial({ roughness: 0.5 }),
-    mark: new THREE.MeshStandardMaterial({ roughness: 0.4, emissiveIntensity: 0.35 })
+  const aniso = V3.r.capabilities.getMaxAnisotropy();
+  const tex = c => {
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = aniso;
+    return t;
   };
-  mat.face.polygonOffsetFactor = -2;
-  mat.face.polygonOffsetUnits = -2;
+  const phys = o => new THREE.MeshPhysicalMaterial(o);
+  const mat = {
+    // Felt: matte, with a velvet sheen at grazing angles.
+    felt: phys({ roughness: 0.95, sheen: 0.5, sheenRoughness: 0.7, envMapIntensity: 0.35 }),
+    // Rail and console body: lacquered wood.
+    rail: phys({ roughness: 0.42, clearcoat: 0.9, clearcoatRoughness: 0.18 }),
+    skirt: phys({ roughness: 0.6 }),
+    conBody: phys({ roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.12 }),
+    // The console's display: dark glass, the text glowing through it.
+    screen: phys({ color: 0x050607, roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05, emissive: 0xffffff }),
+    // Tiles: polished resin.
+    ivory: phys({ roughness: 0.26, clearcoat: 0.6, clearcoatRoughness: 0.16 }),
+    same: phys({ roughness: 0.26, clearcoat: 0.6, clearcoatRoughness: 0.16 }),
+    back: phys({ roughness: 0.24, clearcoat: 0.8, clearcoatRoughness: 0.12 }),
+    face: phys({
+      roughness: 0.26,
+      clearcoat: 0.6,
+      clearcoatRoughness: 0.16,
+      transparent: true,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2
+    }),
+    stick: phys({ roughness: 0.3, clearcoat: 0.7 }),
+    dot: phys({ roughness: 0.3, clearcoat: 0.7 }),
+    glow: new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })
+  };
 
-  // Felt, with a soft light pool in the middle (a canvas gradient), and a raised rail around it.
-  const feltTex = new THREE.CanvasTexture(canvasOf(512, 512));
-  feltTex.colorSpace = THREE.SRGBColorSpace;
+  // Felt with printed lines, under a soft pool of light (a canvas), set into a rounded lacquered rail.
+  const feltTex = tex(canvasOf(1024, 1024));
   mat.felt.map = feltTex;
   const felt = new THREE.Mesh(new THREE.PlaneGeometry(TABLE * 2, TABLE * 2), mat.felt);
   felt.rotation.x = -Math.PI / 2;
   felt.receiveShadow = true;
   scene.add(felt);
-  for (let p = 0; p < 4; p++) {
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(TABLE * 2 + 1.6, 0.7, 0.8), mat.rail);
-    const a = (p * Math.PI) / 2;
-    rail.position.set(Math.sin(a) * (TABLE + 0.4), 0.35, Math.cos(a) * (TABLE + 0.4));
-    rail.rotation.y = a;
-    rail.castShadow = rail.receiveShadow = true;
-    scene.add(rail);
-  }
-  // The centre console: seat winds, scores, the round and the wall count are painted on its top (a canvas).
-  const conTex = new THREE.CanvasTexture(canvasOf(1024, 1024));
-  conTex.colorSpace = THREE.SRGBColorSpace;
-  conTex.anisotropy = 4;
-  mat.consoleTop.map = conTex;
-  const con = new THREE.Mesh(new THREE.BoxGeometry(CONSOLE, 0.34, CONSOLE), [
-    mat.rail,
-    mat.rail,
-    mat.consoleTop,
-    mat.rail,
-    mat.rail,
-    mat.rail
-  ]);
-  con.position.y = 0.17;
+  const rounded = (s, h, r) => {
+    s.moveTo(-h + r, -h);
+    s.lineTo(h - r, -h);
+    s.quadraticCurveTo(h, -h, h, -h + r);
+    s.lineTo(h, h - r);
+    s.quadraticCurveTo(h, h, h - r, h);
+    s.lineTo(-h + r, h);
+    s.quadraticCurveTo(-h, h, -h, h - r);
+    s.lineTo(-h, -h + r);
+    s.quadraticCurveTo(-h, -h, -h + r, -h);
+    return s;
+  };
+  const RAIL = 1.5;
+  const ring = rounded(new THREE.Shape(), TABLE + RAIL, 1.2);
+  ring.holes.push(rounded(new THREE.Shape(), TABLE + 0.02, 0.35));
+  const railGeo = new THREE.ExtrudeGeometry(ring, {
+    depth: 0.5,
+    bevelEnabled: true,
+    bevelThickness: 0.28,
+    bevelSize: 0.3,
+    bevelSegments: 6,
+    curveSegments: 12
+  });
+  railGeo.rotateX(-Math.PI / 2);
+  railGeo.translate(0, 0.05, 0);
+  const woodTex = tex(canvasOf(512, 512));
+  woodTex.wrapS = woodTex.wrapT = THREE.RepeatWrapping;
+  woodTex.repeat.set(0.09, 0.09);
+  mat.rail.map = woodTex;
+  const rail = new THREE.Mesh(railGeo, mat.rail);
+  rail.castShadow = rail.receiveShadow = true;
+  scene.add(rail);
+  // The table's body under the rail, so its edge reads as a solid table rather than a floating frame.
+  const skirt = new THREE.Mesh(new THREE.BoxGeometry((TABLE + RAIL) * 2, 6, (TABLE + RAIL) * 2), mat.skirt);
+  skirt.position.y = -3.05;
+  scene.add(skirt);
+
+  // The centre console: a rounded lacquered box with a glass display (seat winds, scores, turn light, round,
+  // honba, deposits and wall count glow through it).
+  const con = new THREE.Mesh(new THREE.RoundedBoxGeometry(CONSOLE, CON_H * 2, CONSOLE, 4, 0.2), mat.conBody);
   con.castShadow = con.receiveShadow = true;
   scene.add(con);
+  const conTex = tex(canvasOf(1024, 1024));
+  mat.screen.emissiveMap = conTex;
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(CONSOLE - 0.5, CONSOLE - 0.5), mat.screen);
+  screen.rotation.x = -Math.PI / 2;
+  screen.position.y = CON_H + 0.004;
+  screen.receiveShadow = true;
+  scene.add(screen);
   // Riichi sticks, one per seat, lying on the console in front of that player.
   const sticks = [0, 1, 2, 3].map(p => {
     const g = new THREE.Group();
-    const s = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.08, 0.24), mat.stick);
-    const d = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.02, 20), mat.dot);
-    d.position.y = 0.045;
+    const s = new THREE.Mesh(new THREE.RoundedBoxGeometry(3.0, 0.1, 0.26, 2, 0.045), mat.stick);
+    const d = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.02, 24), mat.dot);
+    d.position.y = 0.05;
     s.castShadow = true;
     g.add(s, d);
-    place(g, { p, x: 0, y: 0.38, z: CONSOLE / 2 - 0.5 });
+    place(g, { p, x: 0, y: CON_H + 0.06, z: CONSOLE / 2 - 0.55 });
     g.visible = false;
     scene.add(g);
     return g;
   });
-  // The latest discard: a small pointer standing over it.
-  const mark = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.42, 4), mat.mark);
-  mark.rotation.x = Math.PI;
+  // The latest discard: a soft gold glow on the felt around it.
+  const glowCanvas = canvasOf(256, 256),
+    gctx = glowCanvas.getContext('2d'),
+    grd = gctx.createRadialGradient(128, 128, 30, 128, 128, 128);
+  grd.addColorStop(0, 'rgba(255,255,255,.9)');
+  grd.addColorStop(0.45, 'rgba(255,255,255,.45)');
+  grd.addColorStop(1, 'rgba(255,255,255,0)');
+  gctx.fillStyle = grd;
+  gctx.fillRect(0, 0, 256, 256);
+  mat.glow.map = tex(glowCanvas);
+  const mark = new THREE.Mesh(new THREE.PlaneGeometry(TW * 2.1, TH * 1.9), mat.glow);
+  mark.rotation.order = 'YXZ';
+  mark.rotation.x = -Math.PI / 2;
   mark.visible = false;
+  mark.renderOrder = 1;
   scene.add(mark);
 
-  // Tile geometry, built lying face up with its origin at the bottom centre and its top toward -z: the coloured
-  // back layer underneath, the ivory body above it, the printed face on top (one plane per face in an atlas).
-  const block = (depth, y0) => {
-    const s = new THREE.Shape(),
-      w = TW / 2 - 0.07,
-      h = TH / 2 - 0.07,
-      c = 0.1;
-    s.moveTo(-w + c, -h);
-    s.lineTo(w - c, -h);
-    s.quadraticCurveTo(w, -h, w, -h + c);
-    s.lineTo(w, h - c);
-    s.quadraticCurveTo(w, h, w - c, h);
-    s.lineTo(-w + c, h);
-    s.quadraticCurveTo(-w, h, -w, h - c);
-    s.lineTo(-w, -h + c);
-    s.quadraticCurveTo(-w, -h, -w + c, -h);
-    const g = new THREE.ExtrudeGeometry(s, {
-      depth: depth - 0.14,
-      bevelEnabled: true,
-      bevelThickness: 0.07,
-      bevelSize: 0.07,
-      bevelSegments: 3,
-      curveSegments: 4
-    });
-    g.rotateX(-Math.PI / 2);
-    g.translate(0, y0 + 0.07, 0);
-    return g;
-  };
-  const geo = { back: block(TB, 0), body: block(TD - TB, TB - 0.02), faces: [] };
+  // Tile geometry, lying face up with its origin at the bottom centre and its top toward -z: the coloured back
+  // layer underneath, the ivory body above it (two rounded blocks, with the seam between them that real tiles
+  // have), the printed face on top (one plane per face in an atlas).
+  const back = new THREE.RoundedBoxGeometry(TW, TB + 0.04, TH, 3, 0.09);
+  back.translate(0, (TB + 0.04) / 2, 0);
+  const body = new THREE.RoundedBoxGeometry(TW, TD - TB + 0.02, TH, 3, 0.09);
+  body.translate(0, TB - 0.02 + (TD - TB + 0.02) / 2, 0);
+  const geo = { back, body, faces: [] };
   const atlas = canvasOf(ATLAS.cols * ATLAS.cw, ATLAS.rows * ATLAS.ch);
-  const atlasTex = new THREE.CanvasTexture(atlas);
-  atlasTex.colorSpace = THREE.SRGBColorSpace;
-  atlasTex.anisotropy = 8;
+  const atlasTex = tex(atlas);
   mat.face.map = atlasTex;
   for (let k = 0; k < ATLAS.n; k++) {
-    const g = new THREE.PlaneGeometry(TW * 0.84, TH * 0.84);
+    const g = new THREE.PlaneGeometry(TW * 0.8, TW * 0.8 * (4 / 3));
     const col = k % ATLAS.cols,
       row = Math.floor(k / ATLAS.cols),
       uv = g.attributes.uv;
     for (let i = 0; i < uv.count; i++)
       uv.setXY(i, (col + uv.getX(i)) / ATLAS.cols, 1 - (row + 1 - uv.getY(i)) / ATLAS.rows);
     g.rotateX(-Math.PI / 2);
-    g.translate(0, TD + 0.003, 0);
+    g.translate(0, TD + 0.002, 0);
     geo.faces.push(g);
   }
-  V3.parts = { mat, geo, felt: feltTex, con: conTex, atlas, atlasTex, sticks, mark, sun };
+  V3.parts = { mat, geo, felt: feltTex, wood: woodTex, con: conTex, atlas, atlasTex, sticks, mark, sun };
 }
 
 // Faces: the same SVGs as the 2D tiles (render.js face()), drawn once per theme into one atlas texture.
 // 34 tile types, then the three red fives.
-const ATLAS = { cols: 8, rows: 5, n: 37, cw: 150, ch: 200 };
+const ATLAS = { cols: 8, rows: 5, n: 37, cw: 192, ch: 256 };
 const atlasIndex = (ty, red) => (red ? 34 + (ty - 4) / 9 : ty);
 function paintAtlas() {
   const P = V3.parts,
@@ -294,9 +339,17 @@ function applyTheme3d() {
   if (theme === V3.theme) return;
   V3.theme = theme;
   V3.consoleKey = '';
-  const { mat } = V3.parts,
-    col = v => new THREE.Color(v || '#888');
-  mat.rail.color = col(css('--rail3d'));
+  const P = V3.parts,
+    { mat } = P,
+    col = v => new THREE.Color(v || '#888'),
+    white = new THREE.Color(0xffffff),
+    black = new THREE.Color(0x000000),
+    hex = c => '#' + c.getHexString(),
+    feltC = col(css('--felt3d')),
+    railC = col(css('--rail3d'));
+  mat.rail.color = white.clone();
+  mat.skirt.color = railC.clone().lerp(black, 0.55);
+  mat.conBody.color = col(css('--console3d')).lerp(railC, 0.25);
   mat.ivory.color = col(css('--ivory'));
   mat.back.color = col(css('--back'));
   mat.same.color = col(css('--ivory')).lerp(col(css('--gold')), 0.5);
@@ -304,36 +357,80 @@ function applyTheme3d() {
   mat.same.emissiveIntensity = 0.18;
   mat.stick.color = col(css('--stick'));
   mat.dot.color = col(css('--t-red'));
-  mat.mark.color = col(css('--gold'));
-  mat.mark.emissive = col(css('--gold'));
-  mat.felt.color = new THREE.Color(0xffffff);
-  mat.consoleTop.color = new THREE.Color(0xffffff);
-  // The felt: the theme's colour, lighter under the lamp and darker toward the rail, with a fine grain.
-  const c = V3.parts.felt.image,
-    n = c.width;
-  const ctx = c.getContext('2d'),
-    base = col(css('--felt3d')),
-    hi = base.clone().lerp(new THREE.Color(0xffffff), 0.12),
-    lo = base.clone().lerp(new THREE.Color(0x000000), 0.35);
-  const grd = ctx.createRadialGradient(n / 2, n / 2, n * 0.05, n / 2, n / 2, n * 0.72);
-  grd.addColorStop(0, '#' + hi.getHexString());
-  grd.addColorStop(0.55, '#' + base.getHexString());
-  grd.addColorStop(1, '#' + lo.getHexString());
-  ctx.fillStyle = grd;
-  ctx.fillRect(0, 0, n, n);
+  mat.glow.color = col(css('--gold'));
+  mat.felt.color = white.clone();
+  mat.felt.sheenColor = feltC.clone().lerp(white, 0.2);
+  // The felt: the theme's colour, lighter under the lamp and darker toward the rail, a fine fibre grain, and the
+  // printed lines of a table: a border inside the rail and a square around the ponds.
+  {
+    const c = P.felt.image,
+      n = c.width,
+      u = n / (TABLE * 2),
+      ctx = c.getContext('2d');
+    const grd = ctx.createRadialGradient(n / 2, n * 0.52, n * 0.04, n / 2, n / 2, n * 0.75);
+    grd.addColorStop(0, hex(feltC.clone().lerp(white, 0.14)));
+    grd.addColorStop(0.5, hex(feltC));
+    grd.addColorStop(1, hex(feltC.clone().lerp(black, 0.55)));
+    ctx.fillStyle = grd;
+    ctx.fillRect(0, 0, n, n);
+    ctx.strokeStyle = hex(feltC.clone().lerp(white, 0.22));
+    ctx.globalAlpha = 0.5;
+    ctx.lineWidth = 3;
+    const inset = 0.55 * u;
+    ctx.strokeRect(inset, inset, n - 2 * inset, n - 2 * inset);
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(inset + 7, inset + 7, n - 2 * inset - 14, n - 2 * inset - 14);
+    const sq = (POND_Z + 3 * (TH + GAP) + 0.45) * u;
+    ctx.globalAlpha = 0.22;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(n / 2 - sq, n / 2 - sq, 2 * sq, 2 * sq);
+    ctx.globalAlpha = 1;
+    grain(ctx, n, n, 10);
+    P.felt.needsUpdate = true;
+  }
+  // Wood grain for the rail: long wavy streaks in lighter and darker shades of the rail colour.
+  {
+    const c = P.wood.image,
+      n = c.width,
+      ctx = c.getContext('2d');
+    ctx.fillStyle = hex(railC);
+    ctx.fillRect(0, 0, n, n);
+    let x = 11;
+    const rnd = () => (x = (x * 16807) % 2147483647) / 2147483647; // fixed tiny generator, never the game's rand()
+    for (let i = 0; i < 140; i++) {
+      const y0 = rnd() * n,
+        amp = 2 + rnd() * 6,
+        f = 1 + Math.floor(rnd() * 3),
+        light = rnd() < 0.5;
+      ctx.strokeStyle = hex(railC.clone().lerp(light ? white : black, 0.05 + rnd() * 0.08));
+      ctx.globalAlpha = 0.2 + rnd() * 0.25;
+      ctx.lineWidth = 1 + rnd() * 3;
+      ctx.beginPath();
+      for (let k = 0; k <= n; k += 8) {
+        const y = y0 + Math.sin((k / n) * Math.PI * 2 * f + i) * amp;
+        if (k) ctx.lineTo(k, y);
+        else ctx.moveTo(k, y);
+      }
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    P.wood.needsUpdate = true;
+  }
+  paintAtlas();
+}
+// Fine fibre noise over a canvas (a fixed generator: cosmetic only, never the game's rand()).
+function grain(ctx, w, h, amount) {
   let x = 7;
-  const img = ctx.getImageData(0, 0, n, n),
+  const img = ctx.getImageData(0, 0, w, h),
     d = img.data;
   for (let i = 0; i < d.length; i += 4) {
-    x = (x * 16807) % 2147483647; // fixed tiny generator: grain only, never the game's rand()
-    const v = (x / 2147483647 - 0.5) * 14;
+    x = (x * 16807) % 2147483647;
+    const v = (x / 2147483647 - 0.5) * amount;
     d[i] += v;
     d[i + 1] += v;
     d[i + 2] += v;
   }
   ctx.putImageData(img, 0, 0);
-  V3.parts.felt.needsUpdate = true;
-  paintAtlas();
 }
 
 // ===================== Placing =====================
@@ -441,7 +538,7 @@ function layout() {
     if (id == null) continue;
     put(
       id,
-      { p: 0, x: (i - 2) * (TW + 0.08) * k, y: 0.34 + (up ? 0 : TD * k), z: 0.12, rz: up ? 0 : Math.PI, k },
+      { p: 0, x: (i - 2) * (TW + 0.08) * k, y: CON_H + 0.005 + (up ? 0 : TD * k), z: 0.2, rz: up ? 0 : Math.PI, k },
       { same: up && tt(id) === same }
     );
   }
@@ -524,7 +621,8 @@ function sync3d() {
       q = r && !r.called && want.get(r.id);
     if (q) {
       P.mark.visible = true;
-      P.mark.position.set(q.x, TD + 0.75, q.z);
+      P.mark.position.set(q.x, 0.012, q.z);
+      P.mark.rotation.y = q.ry;
     }
   }
   paintConsole();
@@ -608,18 +706,18 @@ function paintConsole() {
   V3.consoleKey = key;
   const c = V3.parts.con.image,
     n = c.width,
-    u = n / CONSOLE;
+    u = n / (CONSOLE - 0.5);
   const ctx = c.getContext('2d');
-  const top = css('--console3d') || '#222',
-    gold = css('--gold'),
-    text = '#f4f1e8',
-    muted = 'rgba(244,241,232,.62)';
-  ctx.fillStyle = top;
+  // Drawn as light on black: the canvas is the display's glow (emissive), so black stays dark glass.
+  const gold = css('--gold'),
+    text = '#ddd8ca',
+    muted = 'rgba(221,216,202,.55)';
+  ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, n, n);
   ctx.strokeStyle = gold;
-  ctx.globalAlpha = 0.55;
-  ctx.lineWidth = 4;
-  ctx.strokeRect(0.25 * u, 0.25 * u, n - 0.5 * u, n - 0.5 * u);
+  ctx.globalAlpha = 0.3;
+  ctx.lineWidth = 3;
+  ctx.strokeRect(0.12 * u, 0.12 * u, n - 0.24 * u, n - 0.24 * u);
   ctx.globalAlpha = 1;
   const head = css('--f-head') || 'sans-serif',
     tileFont = css('--f-tile') || 'serif';
@@ -648,7 +746,7 @@ function paintConsole() {
   }
   ctx.fillStyle = text;
   ctx.font = `800 ${Math.round(0.52 * u)}px ${head}`;
-  ctx.fillText(roundName(), n / 2, n / 2 - 0.75 * u);
+  ctx.fillText(roundName(), n / 2, n / 2 - 0.92 * u);
   // Honba and the riichi deposits (a little stick), then the wall count, under the dora.
   ctx.fillStyle = muted;
   ctx.font = `600 ${Math.round(0.3 * u)}px ${head}`;
