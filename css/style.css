@@ -715,17 +715,18 @@ body.noscroll{overflow:hidden}
 /* The HTML hand and melds stay in the page for the keyboard and screen readers but are not seen; the table takes
    their height so your hand has room at its near edge. */
 .stage.v3d .handrow{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.stage.v3d .table{padding-bottom:calc(var(--tpad) + var(--tw)*1.5 + 8px)}
 .stage.v3d .me>.mebar{justify-self:center;margin-bottom:2px}
 .tool.view span{font-variant-numeric:tabular-nums;font-weight:800}
-/* In 3D the seats are seen in the scene, so all three name pills share the row above the table (as on phones)
-   and the log line sits on its own row; the camera keeps the scene clear of both rows. */
+/* In 3D on a wide table the seat across keeps its pill above the scene, and the side seats' plates stand beside
+   their seats (table3d.js places them on the rail); the log line sits on its own row. */
 @container (min-width:601px){
-  .table.v3d .arena{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto 1fr auto;grid-template-areas:"left top right" "board board board" "bottom bottom bottom";justify-content:stretch;align-items:start}
-  .table.v3d .opp.left,.table.v3d .opp.right,.table.v3d .opp.top{align-self:start}
-  .table.v3d .opp.left{justify-content:flex-start}.table.v3d .opp.right{justify-content:flex-end}
-  .table.v3d .opp .plate{flex-direction:row}
-  .table.v3d .opp .ph{flex-direction:row;border-radius:999px;padding:4px 12px 4px 4px;gap:6px;text-align:left}
+  .table.v3d .arena{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto 1fr auto;grid-template-areas:". top ." "board board board" "bottom bottom bottom";justify-content:stretch;align-items:start}
+  .table.v3d .opp.top{align-self:start}
+  .table.v3d .opp.top .plate{flex-direction:row}
+  .table.v3d .opp.top .ph{flex-direction:row;border-radius:999px;padding:4px 12px 4px 4px;gap:6px;text-align:left}
+  .table.v3d .opp.left,.table.v3d .opp.right{position:absolute;transform:translate(-50%,-50%);z-index:2}
+  .table.v3d .opp.left .ph,.table.v3d .opp.right .ph{backdrop-filter:blur(6px)}
+  .stage.v3d .table{padding-bottom:calc(var(--tpad) + var(--tw)*1.5 + 8px)}
   .table.v3d .opp .pb{display:none}
   .table.v3d>.ticker{position:relative;left:auto;top:auto;max-width:none;display:block;text-align:center;white-space:nowrap;font-size:12.5px}
 }

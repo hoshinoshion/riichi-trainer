@@ -85,6 +85,7 @@ async function setView3d(on) {
 // readers; the scene draws both), and your seat bar moves below the table, beside the action buttons.
 function page3d(on) {
   $('.table').classList.toggle('v3d', on);
+  if (!on) for (const p of [1, 3]) $('#opp' + p).style.left = $('#opp' + p).style.top = '';
   $('.stage').classList.toggle('v3d', on);
   const bar = $('#mebar');
   if (on) $('.me').prepend(bar);
@@ -139,7 +140,7 @@ const CON_H = 0.42;
 function buildScene() {
   const scene = new THREE.Scene();
   V3.scene = scene;
-  V3.cam = new THREE.PerspectiveCamera(30, 1, 1, 200);
+  V3.cam = new THREE.PerspectiveCamera(36, 1, 1, 200);
   // Reflections from a soft studio room, so the lacquered tiles, rail and console catch highlights.
   const pmrem = new THREE.PMREMGenerator(V3.r);
   scene.environment = pmrem.fromScene(new THREE.RoomEnvironment(), 0.04).texture;
@@ -182,6 +183,17 @@ function buildScene() {
     ivory: phys({ roughness: 0.26, clearcoat: 0.6, clearcoatRoughness: 0.16 }),
     same: phys({ roughness: 0.26, clearcoat: 0.6, clearcoatRoughness: 0.16 }),
     dim: phys({ roughness: 0.4, clearcoat: 0.3 }),
+    // Your hand faces the camera, where the glossy finish would mirror the room as a haze over the faces: it gets a
+    // satin finish instead.
+    handIvory: phys({ roughness: 0.55, envMapIntensity: 0.25 }),
+    handFace: phys({
+      roughness: 0.6,
+      envMapIntensity: 0.15,
+      transparent: true,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2
+    }),
     back: phys({ roughness: 0.24, clearcoat: 0.8, clearcoatRoughness: 0.12 }),
     face: phys({
       roughness: 0.4,
@@ -302,7 +314,7 @@ function buildScene() {
   const geo = { back, body, faces: [] };
   const atlas = canvasOf(ATLAS.cols * ATLAS.cw, ATLAS.rows * ATLAS.ch);
   const atlasTex = tex(atlas);
-  mat.face.map = atlasTex;
+  mat.face.map = mat.handFace.map = atlasTex;
   for (let k = 0; k < ATLAS.n; k++) {
     const g = new THREE.PlaneGeometry(TW * 0.8, TW * 0.8 * (4 / 3));
     const col = k % ATLAS.cols,
@@ -375,6 +387,7 @@ function applyTheme3d() {
   mat.skirt.color = railC.clone().lerp(black, 0.55);
   mat.conBody.color = col(css('--console3d')).lerp(railC, 0.25);
   mat.ivory.color = col(css('--ivory'));
+  mat.handIvory.color = col(css('--ivory'));
   mat.back.color = col(css('--back'));
   mat.same.color = col(css('--ivory')).lerp(col(css('--gold')), 0.5);
   mat.same.emissive = col(css('--gold'));
@@ -577,8 +590,8 @@ function layout() {
 // hand has (that hidden hand is what clicks and the keyboard act on): the drawn tile apart, the selected tile
 // lifted, recommended tiles with a glow in front, tiles you may not discard darkened, the focused or hovered one
 // raised a little.
-// On a tall narrow screen the table is small, so your hand is held up over the rail, nearer the camera and larger.
-const handSpot = () => (V3.narrow ? { k: 1.5, z: HAND_Z + 2.4, y: 0.9 } : { k: 1.15, z: HAND_Z + 0.9, y: 0 });
+// Your hand stands on the felt at your edge of the table, a little larger on a tall narrow screen.
+const handSpot = () => ({ k: V3.narrow ? 1.28 : 1.15, z: HAND_Z + 0.9, y: 0 });
 function ownHand(put, right) {
   const els = $$('#hand .tile[data-id]'),
     spot = handSpot(),
@@ -590,7 +603,7 @@ function ownHand(put, right) {
     focus = /** @type {HTMLElement} */ (document.activeElement),
     fid = focus && focus.closest && focus.closest('#hand') ? +focus.dataset.id : -1;
   const span = els.length * step + (els.some(e => e.classList.contains('drawn')) ? gap : 0),
-    end = V3.narrow ? span / 2 : Math.min(span / 2, right - 0.4);
+    end = Math.min(span / 2, right - 0.4);
   let x = end - span;
   V3.hand = [];
   for (const el of els) {
@@ -660,7 +673,8 @@ function sync3d() {
       m.face.geometry = V3.parts.geo.faces[atlasIndex(tt(id), red)];
     }
     const M = V3.parts.mat;
-    m.body.material = q.same || q.focus ? M.same : q.dim ? M.dim : M.ivory;
+    m.body.material = q.same || q.focus ? M.same : q.dim ? M.dim : q.own ? M.handIvory : M.ivory;
+    m.face.material = q.own ? M.handFace : M.face;
     if (!m.pose) {
       // Appearing: your discard rises from your hand below the table; anything else drops in from just above.
       m.from = anim ? spawnPose(id, q) : null;
@@ -862,30 +876,31 @@ function fitCamera() {
   const cam = V3.cam,
     aspect = V3.w / V3.h,
     box = $('.table').getBoundingClientRect(),
-    // Room taken by the seat plates above the scene, in clip-space units.
-    over = Math.max(0, ...['#opp1', '#opp2', '#opp3'].map(s => $(s).getBoundingClientRect().bottom - box.top)),
+    narrow = aspect < 0.9,
+    // Room taken by the seat plates above the scene (only the one across on a wide screen, where the side seats'
+    // plates sit beside their hands), in clip-space units.
+    over = Math.max(
+      0,
+      ...(narrow ? ['#opp1', '#opp2', '#opp3'] : ['#opp2']).map(s => $(s).getBoundingClientRect().bottom - box.top)
+    ),
     yHi = 1 - (2 * (over + 6)) / V3.h,
     yLo = -1 + 12 / V3.h;
   cam.aspect = aspect;
-  // Steeper on a tall narrow screen, where the table is short of width and a flatter view would shrink it more.
-  const pitch = ((aspect < 0.9 ? 60 : aspect < 1.3 ? 57 : 52) * Math.PI) / 180;
-  const changed = Math.abs(pitch - V3.pitch) > 1e-6 || V3.narrow !== aspect < 0.9;
-  V3.pitch = pitch;
-  V3.narrow = aspect < 0.9;
-  // Everything must show: every seat's hand and melds out to the rail's inner edge, your raised hand in front.
+  // What must show is what is on the table: every seat's hand, pond and melds, and your hand. The rail may run off
+  // the picture.
+  const wasNarrow = V3.narrow;
+  V3.narrow = narrow; // handSpot() depends on it
   const edge = MELD_Z + TH / 2 + 0.25,
+    spot = handSpot(),
+    hw = 7.6 * spot.k,
     pts = [];
-  const spot = handSpot(),
-    hw = 7.6 * spot.k;
   for (const x of [-edge, edge])
     for (const z of [-edge, edge]) pts.push(new THREE.Vector3(x, 0, z), new THREE.Vector3(x, TH, z));
   for (const x of [-hw, hw])
-    pts.push(
-      new THREE.Vector3(x, spot.y + 1.2 * spot.k + 0.6, spot.z + 0.4),
-      new THREE.Vector3(x, spot.y, spot.z + 1.1 * spot.k)
-    );
+    pts.push(new THREE.Vector3(x, 1.2 * spot.k + 0.6, spot.z), new THREE.Vector3(x, 0, spot.z + 0.7));
   const tz = 0.4;
-  let off = 0;
+  let off = 0,
+    pitch = 0;
   const fits = d => {
     cam.position.set(0, Math.sin(pitch) * d, Math.cos(pitch) * d + tz);
     cam.lookAt(0, 0, tz);
@@ -901,22 +916,63 @@ function fitCamera() {
       lo = Math.min(lo, v.y);
       hi = Math.max(hi, v.y);
     }
-    return { ok, mid: (lo + hi) / 2 };
+    return { ok, lo, hi };
   };
-  let d = 40;
-  for (let pass = 0; pass < 4; pass++) {
-    let a = 8,
-      b = 160;
-    for (let i = 0; i < 26; i++) {
-      const m = (a + b) / 2;
-      if (fits(m).ok) b = m;
-      else a = m;
+  // The nearest distance at which everything fits, with the table centred between the plates and the bottom.
+  const fit = () => {
+    off = 0;
+    let d = 40;
+    for (let pass = 0; pass < 4; pass++) {
+      let a = 6,
+        b = 160;
+      for (let i = 0; i < 24; i++) {
+        const m = (a + b) / 2;
+        if (fits(m).ok) b = m;
+        else a = m;
+      }
+      d = b;
+      const f = fits(d);
+      off -= ((f.lo + f.hi) / 2 - (yHi + yLo) / 2) / 2;
     }
-    d = b;
-    off -= (fits(d).mid - (yHi + yLo) / 2) / 2; // centre the table in the space below the plates, then fit again
+    return d;
+  };
+  // Seated at the table, looking across it: start from a low angle and only look further down while the table
+  // does not yet fill the height (a wide screen is short of height, a tall one of width).
+  const lowest = narrow ? 46 : 33,
+    highest = narrow ? 56 : 58;
+  let d = 40;
+  for (let deg = lowest; deg <= highest; deg += 1) {
+    pitch = (deg * Math.PI) / 180;
+    d = fit();
+    const f = fits(d);
+    if (f.hi - f.lo >= (yHi - yLo) * 0.97) break;
+  }
+  // Any height left over goes above the table: your edge stays at the bottom, as when you sit at it.
+  {
+    const f = fits(d);
+    off += (f.lo - yLo) / 2;
   }
   fits(d);
+  const changed = Math.abs(pitch - V3.pitch) > 1e-6 || wasNarrow !== narrow;
+  V3.pitch = pitch;
+  placePlates();
   if (changed) queue3d(); // your hand leans with the camera
+}
+// On a wide screen the side seats' plates sit beside their seats, on the rail at the middle of the table's side.
+function placePlates() {
+  for (const p of [1, 3]) {
+    const el = $('#opp' + p);
+    if (V3.narrow || !V3.on) {
+      el.style.left = el.style.top = '';
+      continue;
+    }
+    const v = new THREE.Vector3(p === 1 ? TABLE + 0.75 : -TABLE - 0.75, 0.6, -1.5).project(V3.cam),
+      half = el.offsetWidth / 2 + 8;
+    const x = Math.min(V3.w - half, Math.max(half, ((v.x + 1) / 2) * V3.w)),
+      y = ((1 - v.y) / 2) * V3.h;
+    el.style.left = Math.round(x) + 'px';
+    el.style.top = Math.round(y) + 'px';
+  }
 }
 
 // ===================== Pointer =====================
