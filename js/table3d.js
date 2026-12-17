@@ -47,11 +47,11 @@ const CONSOLE = 6.6,
   MELD_Z = 10.15,
   MELD_X = 10.9,
   TABLE = 12.2,
-  NEAR = -0.8,
-  WIDE = 1.8,
+  NEAR = 0,
+  WIDE = 0,
   TX = TABLE + WIDE,
   TZ = TABLE + NEAR;
-const side = p => (p % 2 ? (V3.narrow ? 0.5 : WIDE) : NEAR);
+const side = p => (p % 2 ? WIDE : NEAR);
 const MOVE_MS = 320;
 
 // ===================== Switching =====================
@@ -545,7 +545,7 @@ function layout() {
 // lifted, recommended tiles with a glow in front, tiles you may not discard darkened, the focused or hovered one
 // raised a little.
 // Your hand stands on the felt at your edge of the table, a little larger on a tall narrow screen.
-const handSpot = () => ({ k: V3.narrow ? 1.4 : 1.25, z: HAND_Z + NEAR + 0.9, y: 0 });
+const handSpot = () => ({ k: V3.narrow ? 1.4 : 1.15, z: HAND_Z + NEAR + 0.4, y: 0 });
 function ownHand(put, right) {
   const els = $$('#hand .tile[data-id]'),
     spot = handSpot(),
@@ -833,14 +833,14 @@ function fitCamera() {
     aspect = V3.w / V3.h,
     box = $('.table').getBoundingClientRect(),
     narrow = aspect < 0.9,
-    // Room taken above the scene: the seat plates on a tall narrow screen; on a wide one only the ticker line, as
-    // the plates sit in the corners and beside the side seats. Your hand keeps a margin from the bottom.
+    // Room taken above the scene: the seat plates on a tall narrow screen; none on a wide one, where the plates
+    // float beside their seats and the table runs off the top and bottom edges.
     over = Math.max(
       0,
-      ...(narrow ? ['#opp1', '#opp2', '#opp3'] : ['#ticker']).map(s => $(s).getBoundingClientRect().bottom - box.top)
+      ...(narrow ? ['#opp1', '#opp2', '#opp3'] : []).map(s => $(s).getBoundingClientRect().bottom - box.top)
     ),
     yHi = 1 - (2 * (over + 4)) / V3.h,
-    yLo = -1 + (2 * Math.max(14, V3.h * 0.08)) / V3.h;
+    yLo = -1 + (2 * Math.max(8, V3.h * 0.03)) / V3.h;
   cam.aspect = aspect;
   // What must show is what is on the table: every seat's hand, pond and melds, and your hand. The rail may run off
   // the picture.
@@ -898,8 +898,8 @@ function fitCamera() {
   };
   // Seated at the table, looking across it: start from a low angle and only look further down while the table
   // does not yet fill the height (a wide screen is short of height, a tall one of width).
-  const lowest = narrow ? 46 : 33,
-    highest = narrow ? 62 : 54;
+  const lowest = narrow ? 46 : 36,
+    highest = narrow ? 62 : 60;
   let d = 40;
   for (let deg = lowest; deg <= highest; deg += 1) {
     pitch = (deg * Math.PI) / 180;
@@ -919,10 +919,16 @@ function fitCamera() {
   if (changed) queue3d(); // your hand leans with the camera
 }
 // On a wide screen the side seats' plates sit beside their seats, on the rail at the middle of the table's side.
-// The seat across goes in the empty top-left corner beside the far end of the table, the seat on your left below it.
+// Each plate beside its seat: the side seats' at the screen edge beside their hands, the seat across in the empty
+// top-right corner past the far end of the table (the seat on your right below it). Positions are worked out in the
+// canvas and set relative to the plates' container.
 function placePlates() {
-  const tk = $('#ticker').getBoundingClientRect(),
-    below = tk.bottom - $('.table').getBoundingClientRect().top + 4;
+  const scr = (x, y, z) => {
+    const v = new THREE.Vector3(x, y, z).project(V3.cam);
+    return { x: ((v.x + 1) / 2) * V3.w, y: ((1 - v.y) / 2) * V3.h };
+  };
+  const t = $('.table').getBoundingClientRect(),
+    a = $('.arena').getBoundingClientRect();
   let under = 0;
   for (const p of [2, 1, 3]) {
     const el = $('#opp' + p);
@@ -930,22 +936,20 @@ function placePlates() {
       el.style.left = el.style.top = '';
       continue;
     }
-    const half = el.offsetWidth / 2 + 10,
-      top = el.offsetHeight / 2;
+    const hw = el.offsetWidth / 2,
+      hh = el.offsetHeight / 2;
     let x, y;
     if (p === 2) {
-      x = half;
-      y = below + top;
-      under = y + top + 10;
+      x = V3.w - hw - 8;
+      y = hh + 14;
+      under = y + hh + 10;
     } else {
-      // Beside the middle of that seat's side of the table, as far out as the picture allows, so it never covers
-      // that seat's tiles.
-      const v = new THREE.Vector3(p === 1 ? TX + 3 : -TX - 3, 0.6, -TZ * 0.2).project(V3.cam);
-      x = Math.min(V3.w - half, Math.max(half, ((v.x + 1) / 2) * V3.w));
-      y = Math.max(p === 3 ? under + top : below + top, ((1 - v.y) / 2) * V3.h);
+      const at = scr(p === 1 ? TX + 2 : -TX - 2, 0.6, -1);
+      x = Math.min(V3.w - hw - 8, Math.max(hw + 8, at.x));
+      y = Math.max(p === 1 ? under + hh : hh + 8, at.y);
     }
-    el.style.left = Math.round(x) + 'px';
-    el.style.top = Math.round(y) + 'px';
+    el.style.left = Math.round(x - (a.left - t.left)) + 'px';
+    el.style.top = Math.round(y - (a.top - t.top)) + 'px';
   }
 }
 

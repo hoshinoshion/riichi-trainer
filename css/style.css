@@ -718,8 +718,9 @@ body.noscroll{overflow:hidden}
 .stage.v3d .handrow{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .stage.v3d .me>.mebar{justify-self:center;margin-bottom:2px}
 .tool.view span{font-variant-numeric:tabular-nums;font-weight:800}
-/* In 3D on a wide table the seat plates float over the scene (table3d.js places them): the side seats' beside
-   their seats, the seat across in the empty top-left corner; the log line sits on its own row. */
+/* In 3D on a wide table the scene fills the table and the seat plates float over it (table3d.js places them):
+   the side seats' at the edges beside their hands, the seat across in the top-right corner; the log line stays in
+   the top-left corner as in 2D. */
 @container (min-width:601px){
   .table.v3d .arena{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto 1fr auto;grid-template-areas:". top ." "board board board" "bottom bottom bottom";justify-content:stretch;align-items:start}
   .table.v3d .opp.top .plate{flex-direction:column}
@@ -728,5 +729,5 @@ body.noscroll{overflow:hidden}
   .table.v3d .opp .ph{backdrop-filter:blur(6px)}
   .stage.v3d .table{padding-bottom:calc(var(--tpad) + var(--tw)*1.5 + 8px)}
   .table.v3d .opp .pb{display:none}
-  .table.v3d>.ticker{position:relative;left:auto;top:auto;max-width:none;display:block;text-align:center;white-space:nowrap;font-size:12.5px}
+  .table.v3d>.ticker{z-index:2;max-width:calc((100% - 2*var(--tpad))*.15);padding:3px 8px;border-radius:8px;background:color-mix(in srgb,var(--panel) 78%,transparent);backdrop-filter:blur(6px)}
 }
